@@ -1,15 +1,15 @@
 {
- "fetched_at": "2026-11-30T09:37:35+08:00",
+ "fetched_at": "2026-11-30T09:52:43+08:00",
  "sources": {
   "esun": {
    "name": "玉山銀行",
-   "board_time": "2026-11-30T09:37:20+08:00",
+   "board_time": "2026-11-30T09:52:20+08:00",
    "quotes": {
     "EUR": {
-     "cash_buy": 35.45,
-     "cash_sell": 36.45,
-     "spot_buy": 35.75,
-     "spot_sell": 36.15
+     "cash_buy": 35.44,
+     "cash_sell": 36.44,
+     "spot_buy": 35.74,
+     "spot_sell": 36.14
     },
     "JPY": {
      "cash_buy": 0.2036,
@@ -18,34 +18,34 @@
      "spot_sell": 0.2086
     },
     "USD": {
-     "cash_buy": 32.63,
-     "cash_sell": 33.18,
-     "spot_buy": 32.88,
-     "spot_sell": 32.98
+     "cash_buy": 32.64,
+     "cash_sell": 33.19,
+     "spot_buy": 32.89,
+     "spot_sell": 32.99
     }
    }
   },
   "taishin": {
    "name": "台新銀行",
-   "board_time": "2026-11-30T09:37:13+08:00",
+   "board_time": "2026-11-30T09:52:13+08:00",
    "quotes": {
     "USD": {
-     "cash_buy": 32.682,
-     "cash_sell": 33.159,
-     "spot_buy": 32.884,
-     "spot_sell": 32.984
+     "cash_buy": 32.692,
+     "cash_sell": 33.169,
+     "spot_buy": 32.894,
+     "spot_sell": 32.994
     },
     "JPY": {
-     "cash_buy": 0.2026,
-     "cash_sell": 0.2106,
-     "spot_buy": 0.2046,
-     "spot_sell": 0.2081
+     "cash_buy": 0.2025,
+     "cash_sell": 0.2105,
+     "spot_buy": 0.2045,
+     "spot_sell": 0.208
     },
     "EUR": {
-     "cash_buy": 35.426,
-     "cash_sell": 36.442,
-     "spot_buy": 35.759,
-     "spot_sell": 36.109
+     "cash_buy": 35.427,
+     "cash_sell": 36.443,
+     "spot_buy": 35.76,
+     "spot_sell": 36.11
     }
    }
   }
@@ -60,28 +60,28 @@
  "transfer_cost_bp": 10,
  "market": {
   "USDTWD": {
-   "price": 32.919998,
-   "time": "2026-11-30T09:37:00+08:00"
+   "price": 32.917,
+   "time": "2026-11-30T09:52:00+08:00"
   },
   "USDJPY": {
-   "price": 159.434006,
-   "time": "2026-11-30T09:37:00+08:00"
+   "price": 159.498001,
+   "time": "2026-11-30T09:52:00+08:00"
   },
   "EURUSD": {
-   "price": 1.091465,
-   "time": "2026-11-30T09:37:00+08:00"
+   "price": 1.091227,
+   "time": "2026-11-30T09:52:00+08:00"
   },
   "EURJPY": {
-   "price": 173.981995,
-   "time": "2026-11-30T09:37:00+08:00"
+   "price": 173.957001,
+   "time": "2026-11-30T09:52:00+08:00"
   },
   "JPYTWD": {
-   "price": 0.20648,
-   "time": "2026-11-30T09:37:00+08:00"
+   "price": 0.206379,
+   "time": "2026-11-30T09:52:00+08:00"
   },
   "EURTWD": {
-   "price": 35.931026,
-   "time": "2026-11-30T09:37:00+08:00"
+   "price": 35.919919,
+   "time": "2026-11-30T09:52:00+08:00"
   }
  },
  "missing": [],
@@ -90,14 +90,14 @@
    {
     "source": "esun",
     "ccy": "USD",
-    "cash_buy": 32.63,
-    "cash_sell": 33.18,
-    "spot_buy": 32.911,
-    "spot_sell": 32.949,
+    "cash_buy": 32.64,
+    "cash_sell": 33.19,
+    "spot_buy": 32.921,
+    "spot_sell": 32.959,
     "spot_spread_pct": 0.115,
     "cash_spread_pct": 1.671,
-    "market_mid": 32.919998,
-    "dev_bp": 3.0,
+    "market_mid": 32.917,
+    "dev_bp": 7.0,
     "lag": null,
     "stats": {
      "days": 11,
@@ -105,7 +105,7 @@
      "low": 32.95,
      "high": 33.19,
      "prev_close": 33.01,
-     "chg_pct": -0.091
+     "chg_pct": -0.061
     }
    },
    {
@@ -117,8 +117,8 @@
     "spot_sell": 0.2074,
     "spot_spread_pct": 0.774,
     "cash_spread_pct": 3.38,
-    "market_mid": 0.20648,
-    "dev_bp": 5.8,
+    "market_mid": 0.206379,
+    "dev_bp": 10.7,
     "lag": null,
     "stats": {
      "days": 11,
@@ -132,35 +132,35 @@
    {
     "source": "esun",
     "ccy": "EUR",
-    "cash_buy": 35.45,
-    "cash_sell": 36.45,
-    "spot_buy": 35.87,
-    "spot_sell": 36.03,
+    "cash_buy": 35.44,
+    "cash_sell": 36.44,
+    "spot_buy": 35.86,
+    "spot_sell": 36.02,
     "spot_spread_pct": 0.445,
     "cash_spread_pct": 2.782,
-    "market_mid": 35.931026,
-    "dev_bp": 5.3,
+    "market_mid": 35.919919,
+    "dev_bp": 5.6,
     "lag": null,
     "stats": {
      "days": 11,
      "pct_rank": 9,
-     "low": 36.15,
+     "low": 36.14,
      "high": 36.48,
      "prev_close": 36.35,
-     "chg_pct": -0.55
+     "chg_pct": -0.578
     }
    },
    {
     "source": "taishin",
     "ccy": "USD",
-    "cash_buy": 32.682,
-    "cash_sell": 33.159,
-    "spot_buy": 32.884,
-    "spot_sell": 32.984,
+    "cash_buy": 32.692,
+    "cash_sell": 33.169,
+    "spot_buy": 32.894,
+    "spot_sell": 32.994,
     "spot_spread_pct": 0.304,
     "cash_spread_pct": 1.449,
-    "market_mid": 32.919998,
-    "dev_bp": 4.3,
+    "market_mid": 32.917,
+    "dev_bp": 8.2,
     "lag": null,
     "stats": {
      "days": 10,
@@ -168,49 +168,49 @@
      "low": 32.94,
      "high": 33.204,
      "prev_close": 33.002,
-     "chg_pct": -0.055
+     "chg_pct": -0.024
     }
    },
    {
     "source": "taishin",
     "ccy": "JPY",
-    "cash_buy": 0.2026,
-    "cash_sell": 0.2106,
-    "spot_buy": 0.2046,
-    "spot_sell": 0.2081,
-    "spot_spread_pct": 1.696,
-    "cash_spread_pct": 3.872,
-    "market_mid": 0.20648,
+    "cash_buy": 0.2025,
+    "cash_sell": 0.2105,
+    "spot_buy": 0.2045,
+    "spot_sell": 0.208,
+    "spot_spread_pct": 1.697,
+    "cash_spread_pct": 3.874,
+    "market_mid": 0.206379,
     "dev_bp": -6.3,
     "lag": null,
     "stats": {
      "days": 10,
-     "pct_rank": 30,
+     "pct_rank": 20,
      "low": 0.2079,
      "high": 0.2094,
      "prev_close": 0.2081,
-     "chg_pct": 0.0
+     "chg_pct": -0.048
     }
    },
    {
     "source": "taishin",
     "ccy": "EUR",
-    "cash_buy": 35.426,
-    "cash_sell": 36.442,
-    "spot_buy": 35.759,
-    "spot_sell": 36.109,
+    "cash_buy": 35.427,
+    "cash_sell": 36.443,
+    "spot_buy": 35.76,
+    "spot_sell": 36.11,
     "spot_spread_pct": 0.974,
     "cash_spread_pct": 2.827,
-    "market_mid": 35.931026,
-    "dev_bp": 0.8,
+    "market_mid": 35.919919,
+    "dev_bp": 4.2,
     "lag": null,
     "stats": {
      "days": 10,
      "pct_rank": 10,
-     "low": 36.109,
+     "low": 36.11,
      "high": 36.455,
      "prev_close": 36.297,
-     "chg_pct": -0.518
+     "chg_pct": -0.515
     }
    }
   ],
@@ -218,81 +218,81 @@
    {
     "source": "esun",
     "pair": "USDJPY",
-    "implied": 159.39012584704741,
-    "market": 159.434006,
-    "diff_bp": -2.8,
-    "cost_bp": 47.1
+    "implied": 159.4385285575992,
+    "market": 159.498001,
+    "diff_bp": -3.7,
+    "cost_bp": 48.0
    },
    {
     "source": "esun",
     "pair": "EURUSD",
-    "implied": 1.0917096872153054,
-    "market": 1.091465,
-    "diff_bp": 2.2,
-    "cost_bp": 25.8
+    "implied": 1.0910746812386156,
+    "market": 1.091227,
+    "diff_bp": -1.4,
+    "cost_bp": 29.4
    },
    {
     "source": "esun",
     "pair": "EURJPY",
-    "implied": 174.0077444336883,
-    "market": 173.981995,
-    "diff_bp": 1.5,
-    "cost_bp": 59.3
+    "implied": 173.95934172313648,
+    "market": 173.957001,
+    "diff_bp": 0.1,
+    "cost_bp": 60.6
    },
    {
     "source": "taishin",
     "pair": "USDJPY",
-    "implied": 159.60261691301184,
-    "market": 159.434006,
-    "diff_bp": 10.6,
-    "cost_bp": 88.7
+    "implied": 159.72848484848487,
+    "market": 159.498001,
+    "diff_bp": 14.5,
+    "cost_bp": 84.9
    },
    {
     "source": "taishin",
     "pair": "EURUSD",
-    "implied": 1.091091273456003,
-    "market": 1.091465,
-    "diff_bp": -3.4,
-    "cost_bp": 67.2
+    "implied": 1.0907904322486643,
+    "market": 1.091227,
+    "diff_bp": -4.0,
+    "cost_bp": 67.8
    },
    {
     "source": "taishin",
     "pair": "EURJPY",
-    "implied": 174.1410225345287,
-    "market": 173.981995,
-    "diff_bp": 9.1,
-    "cost_bp": 123.4
+    "implied": 174.23030303030305,
+    "market": 173.957001,
+    "diff_bp": 15.7,
+    "cost_bp": 116.9
    }
   ],
   "cycles": [
    {
     "bp": -11.53,
-    "factor": 0.9988467024795898,
+    "factor": 0.9988470523984343,
     "steps": [
      {
       "from": "TWD",
       "to": "USD.acct@esun",
-      "rate": 0.030349934747640295,
+      "rate": 0.030340726356988982,
       "how": "即期賣出",
       "source": "esun"
      },
      {
       "from": "USD.acct@esun",
       "to": "TWD",
-      "rate": 32.911,
+      "rate": 32.921,
       "how": "即期買入",
       "source": "esun"
      }
     ]
    },
    {
-    "bp": -29.71,
-    "factor": 0.9970292269871621,
+    "bp": -29.7,
+    "factor": 0.9970298249340087,
     "steps": [
      {
       "from": "TWD",
       "to": "USD.acct@esun",
-      "rate": 0.030349934747640295,
+      "rate": 0.030340726356988982,
       "how": "即期賣出",
       "source": "esun"
      },
@@ -306,40 +306,40 @@
      {
       "from": "USD.acct@taishin",
       "to": "TWD",
-      "rate": 32.884,
+      "rate": 32.894,
       "how": "即期買入",
       "source": "taishin"
      }
     ]
    },
    {
-    "bp": -30.32,
-    "factor": 0.9969682270191608,
+    "bp": -30.31,
+    "factor": 0.9969691459053162,
     "steps": [
      {
       "from": "TWD",
       "to": "USD.acct@taishin",
-      "rate": 0.030317729808391945,
+      "rate": 0.03030854094683882,
       "how": "即期賣出",
       "source": "taishin"
      },
      {
       "from": "USD.acct@taishin",
       "to": "TWD",
-      "rate": 32.884,
+      "rate": 32.894,
       "how": "即期買入",
       "source": "taishin"
      }
     ]
    },
    {
-    "bp": -32.11,
-    "factor": 0.9967890189182633,
+    "bp": -32.1,
+    "factor": 0.9967896890343699,
     "steps": [
      {
       "from": "TWD",
       "to": "USD.acct@taishin",
-      "rate": 0.030317729808391945,
+      "rate": 0.03030854094683882,
       "how": "即期賣出",
       "source": "taishin"
      },
@@ -353,54 +353,27 @@
      {
       "from": "USD.acct@esun",
       "to": "TWD",
-      "rate": 32.911,
+      "rate": 32.921,
       "how": "即期買入",
       "source": "esun"
      }
     ]
    },
    {
-    "bp": -44.41,
-    "factor": 0.9955592561754093,
+    "bp": -44.42,
+    "factor": 0.9955580233203775,
     "steps": [
      {
       "from": "TWD",
       "to": "EUR.acct@esun",
-      "rate": 0.027754648903691368,
+      "rate": 0.027762354247640196,
       "how": "即期賣出",
       "source": "esun"
      },
      {
       "from": "EUR.acct@esun",
       "to": "TWD",
-      "rate": 35.87,
-      "how": "即期買入",
-      "source": "esun"
-     }
-    ]
-   },
-   {
-    "bp": -76.12,
-    "factor": 0.9923877703619594,
-    "steps": [
-     {
-      "from": "TWD",
-      "to": "EUR.acct@taishin",
-      "rate": 0.02769392672186989,
-      "how": "即期賣出",
-      "source": "taishin"
-     },
-     {
-      "from": "EUR.acct@taishin",
-      "to": "EUR.acct@esun",
-      "rate": 0.999,
-      "how": "跨行匯款",
-      "source": "taishin"
-     },
-     {
-      "from": "EUR.acct@esun",
-      "to": "TWD",
-      "rate": 35.87,
+      "rate": 35.86,
       "how": "即期買入",
       "source": "esun"
      }
@@ -427,13 +400,40 @@
     ]
    },
    {
-    "bp": -85.14,
-    "factor": 0.9914860116569525,
+    "bp": -79.16,
+    "factor": 0.9920836333425644,
+    "steps": [
+     {
+      "from": "TWD",
+      "to": "EUR.acct@taishin",
+      "rate": 0.027693159789531987,
+      "how": "即期賣出",
+      "source": "taishin"
+     },
+     {
+      "from": "EUR.acct@taishin",
+      "to": "EUR.acct@esun",
+      "rate": 0.999,
+      "how": "跨行匯款",
+      "source": "taishin"
+     },
+     {
+      "from": "EUR.acct@esun",
+      "to": "TWD",
+      "rate": 35.86,
+      "how": "即期買入",
+      "source": "esun"
+     }
+    ]
+   },
+   {
+    "bp": -82.11,
+    "factor": 0.9917890061077178,
     "steps": [
      {
       "from": "TWD",
       "to": "EUR.acct@esun",
-      "rate": 0.027754648903691368,
+      "rate": 0.027762354247640196,
       "how": "即期賣出",
       "source": "esun"
      },
@@ -447,7 +447,7 @@
      {
       "from": "EUR.acct@taishin",
       "to": "TWD",
-      "rate": 35.759,
+      "rate": 35.76,
       "how": "即期買入",
       "source": "taishin"
      }
