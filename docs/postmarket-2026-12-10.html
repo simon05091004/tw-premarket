@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>台股盤後 · 2026-12-10</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#15171C">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="台股">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Noto+Serif+TC:wght@400;600&family=Noto+Sans+TC:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --paper:#FCFCFA; --ink:#15171C; --muted:#71757E; --rule:#E4E3DE;
+    --up:#C8322B; --down:#0E7A52;
+    --mono:"IBM Plex Mono","Noto Sans TC",monospace;
+    --serif:"Noto Serif TC",Georgia,serif;
+    --sans:"Noto Sans TC",system-ui,sans-serif;
+  }
+  * { box-sizing:border-box; }
+  body {
+    margin:0; background:var(--paper); color:var(--ink);
+    font-family:var(--serif); line-height:1.75;
+    -webkit-text-size-adjust:100%;
+  }
+  .wrap { max-width:44rem; margin:0 auto; padding:2rem 1.25rem 4rem; }
+
+  /* ---- 報頭 ---- */
+  header { border-bottom:2px solid var(--ink); padding-bottom:.75rem; }
+  .switch { margin-top:.6rem; font-family:var(--sans); font-size:.8rem; }
+  .switch a {
+    display:inline-block; padding:.35rem .7rem; border:1px solid var(--rule);
+    border-radius:999px; color:var(--muted); text-decoration:none;
+  }
+  .switch a:active { background:var(--ink); color:var(--paper); }
+  .eyebrow {
+    font-family:var(--mono); font-size:.7rem; letter-spacing:.18em;
+    text-transform:uppercase; color:var(--muted);
+  }
+  h1 {
+    font-family:var(--mono); font-weight:600; font-size:1.6rem;
+    letter-spacing:-.01em; margin:.35rem 0 .1rem;
+  }
+  .sub { font-family:var(--mono); font-size:.78rem; color:var(--muted); }
+
+  /* ---- 簽名：夜間軌跡 ---- */
+  .track {
+    list-style:none; margin:1.5rem 0 2rem; padding:0;
+    display:grid; grid-template-columns:repeat(5,1fr); gap:0;
+    border-top:1px solid var(--rule); border-bottom:1px solid var(--rule);
+  }
+  .track li {
+    padding:.7rem .4rem; text-align:center; position:relative;
+    font-family:var(--mono);
+  }
+  .track li + li { border-left:1px solid var(--rule); }
+  .track .t { display:block; font-size:.68rem; color:var(--muted); letter-spacing:.06em; }
+  .track .lb { display:block; font-size:.72rem; margin:.15rem 0; font-family:var(--sans); }
+  .track .v { display:block; font-size:.8rem; font-weight:600; min-height:1.2em; }
+  .track .now { background:var(--ink); }
+  .track .now .t, .track .now .lb { color:#C9CBD1; }
+  .track .now .v { color:#FFF; }
+  .track .now .v.up { color:#FF8A80; }
+  .track .now .v.down { color:#6EE7B7; }
+
+  /* ---- 數據表 ---- */
+  table {
+    width:100%; border-collapse:collapse; margin:.75rem 0 1.5rem;
+    font-family:var(--mono); font-size:.84rem;
+    font-variant-numeric:tabular-nums;
+  }
+  th, td { padding:.4rem .5rem; border-bottom:1px solid var(--rule); text-align:left; }
+  thead th {
+    font-size:.68rem; letter-spacing:.1em; text-transform:uppercase;
+    color:var(--muted); font-weight:500; border-bottom:1px solid var(--ink);
+  }
+  tbody th { font-weight:500; font-family:var(--sans); }
+  .num { text-align:right; }
+  .up { color:var(--up); }
+  .down { color:var(--down); }
+  .flat { color:var(--muted); }
+
+  /* ---- 內文 ---- */
+  h2 {
+    font-family:var(--mono); font-size:.95rem; font-weight:600;
+    margin:2.25rem 0 .5rem; padding-top:.5rem;
+    border-top:1px solid var(--rule); letter-spacing:.01em;
+  }
+  h3 { font-family:var(--sans); font-size:.9rem; margin:1.25rem 0 .35rem; }
+  p { margin:.6rem 0; font-size:.95rem; }
+  ul { margin:.6rem 0; padding-left:1.1rem; }
+  li { margin:.3rem 0; font-size:.95rem; }
+  strong { font-weight:600; }
+  code { font-family:var(--mono); font-size:.86em; background:#F0EFEA; padding:.05em .3em; }
+  .note {
+    font-family:var(--sans); font-size:.78rem; color:var(--muted);
+    border-left:2px solid var(--rule); padding-left:.75rem; margin-top:2rem;
+  }
+  .missing {
+    font-family:var(--mono); font-size:.75rem; color:var(--down);
+    border:1px solid var(--rule); padding:.6rem .75rem; margin:1rem 0;
+  }
+  footer {
+    margin-top:3rem; padding-top:1rem; border-top:1px solid var(--rule);
+    font-family:var(--mono); font-size:.7rem; color:var(--muted);
+  }
+  @media (max-width:30rem) {
+    .track { grid-template-columns:repeat(3,1fr); }
+    .track li:nth-child(4) { border-left:none; }
+    h1 { font-size:1.3rem; }
+  }
+  @media (prefers-reduced-motion:no-preference) {
+    .wrap { animation:fade .4s ease-out; }
+    @keyframes fade { from { opacity:0; transform:translateY(4px); } to { opacity:1; } }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="eyebrow">台股盤後 · Post-market</div>
+    <h1>2026-12-10</h1>
+    <div class="sub">產生於 2026-12-11 14:44 · 前一交易日 2026-12-09</div>
+    <div class="switch"><a href="index.html">看最新盤前分析 →</a></div>
+  </header>
+
+  <script>
+    // 註冊失敗（例如用 file:// 開啟）不影響閱讀，靜默略過即可
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", function () {
+        navigator.serviceWorker.register("sw.js").catch(function () {});
+      });
+    }
+  </script>
+
+  <ol class='track'><li class=''><span class='t'>12-09 13:30</span><span class='lb'>台股收盤</span><span class='v flat'>38,880</span></li><li class=''><span class='t'>12-09 15:00</span><span class='lb'>夜盤開始</span><span class='v flat'></span></li><li class=''><span class='t'>12-09</span><span class='lb'>美股收盤</span><span class='v flat'>—</span></li><li class=''><span class='t'>05:00</span><span class='lb'>夜盤結束</span><span class='v flat'>—</span></li><li class='now'><span class='t'>07:00</span><span class='lb'>現在</span><span class='v flat'>—</span></li></ol>
+
+  <h2>國際盤數據</h2>
+  <table>
+    <thead><tr><th>指數／標的</th><th class="num">收盤</th><th class="num">漲跌</th></tr></thead>
+    <tbody><tr><th>道瓊</th><td class='num'>—</td><td class='num'>—</td></tr><tr><th>那斯達克</th><td class='num'>—</td><td class='num'>—</td></tr><tr><th>標普500</th><td class='num'>—</td><td class='num'>—</td></tr><tr><th>費城半導體</th><td class='num'>—</td><td class='num'>—</td></tr><tr><th>台積電ADR</th><td class='num'>—</td><td class='num'>—</td></tr><tr><th>聯電ADR</th><td class='num'>—</td><td class='num'>—</td></tr><tr><th>日月光ADR</th><td class='num'>—</td><td class='num'>—</td></tr><tr><th>VIX</th><td class='num'>—</td><td class='num'>—</td></tr><tr><th>WTI原油</th><td class='num'>—</td><td class='num'>—</td></tr><tr><th>美債10年殖利率</th><td class='num'>—</td><td class='num'>—</td></tr><tr><th>美元兌台幣</th><td class='num'>—</td><td class='num'>—</td></tr><tr><th>日經225</th><td class='num'>—</td><td class='num'>—</td></tr><tr><th>韓國KOSPI</th><td class='num'>—</td><td class='num'>—</td></tr></tbody>
+  </table>
+
+  
+
+  <h2>1. 今日 K 線的形態</h2>
+<p>今天開盤39108.59，最高39600.83，最低38738.29，收盤38880.12，收漲246.83點（+0.64%）。開盤非最高也非最低。上影線492.24點，實體只有228.47點，上影線是實體的2.15倍，遠大於實體——盤中一度衝到39600.83，但隨後被壓回，顯示這個高點上方有明確賣壓，攻高失敗。下影線141.83點小於實體，低檔承接力道普通。整體形態是「開高衝高、拉回收斂」，收盤貼近全日區間中段，這根紅K的品質並不乾淨。</p>
+<h2>2. 量價關係</h2>
+<p>今日成交金額6063.75億，較前一日5667.31億增加（量能變化率+7.0%），但仍低於近5日均量6755.64億（低約10.2%）。指數上漲但量能只是回升、未明顯放大，且仍大幅低於五日均量水準——這代表上攻並非資金積極換手推動的，追價意願有限，與上影線透露的「攻高失敗」互相印證。</p>
+<h2>3. 市場廣度</h2>
+<p>上漲853家、下跌145家，漲跌家數比5.88，漲停22家、跌停0家，廣度表現比指數本身+0.64%的漲幅健康得多。櫃買指數收盤310.27，漲幅+2.69%，相對加權強弱+2.05%，中小型股明顯強於權值股，盤面熱度有擴散。類股上看，塑膠類+2.57%最強、金融+0.95%，電子類僅+0.41%、半導體+0.26%，電子權值相對溫和。廣度與櫃買強弱一致——今天是傳產、中小型股在帶動，而非電子權值撐盤。這是今日最健康的一組數字。</p>
+<h2>4. 籌碼：現貨</h2>
+<p>外資及陸資買賣超總額-82.98億，拆解後ETF部分約-31.31億，排除ETF後淨額為-51.67億，ETF佔比37.7%，超過30%門檻，這天外資數字有一部分是ETF部位調整，方向性訊號打了折扣；但排除ETF後仍是明確的個股淨賣超-51.67億，不能說外資對個股是中性。投信買超18.43億，自營商現貨資料未取得。</p>
+<p>排除ETF後賣超合計352.07億（194檔），買超合計308.48億（546檔）。賣超前10集中在台積電(-104.8億)、智邦(-52.75億)、台光電(-24.04億)、創意(-23.11億)、欣興(-11.58億)等電子權值與PCB/封測供應鏈，鴻海、中信金也在列。台積電單一檔賣超佔賣超合計的29.8%，超過兩成門檻，賣壓高度集中在這一檔。買超前10由聯發科(+56.59億)領軍，佔買超合計18.3%，未達集中門檻。換算與總額差額8.24億，佔總額9.9%，在換算誤差門檻（15%）內，不需過度解讀。</p>
+<h2>5. 籌碼：期貨</h2>
+<p>先看動作：外資期貨單日增減-2538口，佔水位比2.54%，是有效訊號（加空）；投信單日增減+2293口，佔水位2.31%，同樣有效（加多）；自營商-594口，佔水位25.97%但自營商基期本就小，絕對口數不大。水位上，外資淨空來到-100001口，投信淨多99181口。</p>
+<p>現貨+期貨組合來看：現貨排除ETF後淨賣超-51.67億，期貨外資同步加空2538口，是「現貨賣超+期貨加空→全面偏空」的組合，籌碼動作一致指向空方。</p>
+<p>外資投信淨部位合計-820口，量級比0.99，<code>外資投信鏡像對峙</code>為true——雙方幾乎是鏡子的兩面，一旦任一方部位鬆動，波動將放大，這是本篇需要點名的期貨結構風險。</p>
+<p>期現價差今日+49.88，前日-0.29，當日變動+50.17點，跨越正負號成立，<strong>這是逆價差轉正價差，期貨端對後市的定價方向翻轉，須獨立視為強訊號</strong>。往前看不含今天的4天均價差-45.21，區間-273.46~92.19，常態方向是逆價差，今日並非常態方向（<code>今日為常態方向</code>=false），今日的49.88仍落在前期區間內（未走出區間）。今日有顯著除息，影響點數54.09點，但除息是同步壓低現貨與期貨的機械效應，不會改變兩者的相對價差方向，因此這次翻正應視為真實的期貨定價訊號，而非除息造成的假象。但要指出矛盾：價差翻正通常偏多訊號，外資期貨部位卻在加空，兩者方向不一致，較可能是近月合約的技術性因素，不宜單憑價差翻正就推翻「現貨+期貨全面偏空」的判斷。</p>
+<h2>6. 融資與散戶槓桿</h2>
+<p>融資餘額4334.03億，較前日4292.00億增加42.03億（+0.98%，小幅），融資連續增減天數為+3（連續3天增加）。指數跌但融資增的連續天數為0，融資背離警示為false——今天融資增加與指數上漲同向，不是逆勢加碼，暫時無需過度解讀。</p>
+<h2>7. 關鍵價位</h2>
+<p>5MA 39267.99、10MA 40160.27、20MA 39767.33、60MA 44171.03，均線多頭排列為false，三者順序混亂（5MA低於20MA又低於10MA），不是標準多頭排列。20MA仍在60MA之下，完整多頭排列（含60MA）同樣不成立，中期結構仍偏空。指數對20MA乖離-2.23%、對60MA乖離-11.98%，60MA乖離過大，距離現價太遠，不具支撐參考意義，真正該盯的是較貼近的10MA(40160.27)與20MA(39767.33)，指數目前仍在兩者下方。近20日高點44489.48，距現價14.43%，屬中期參考而非短線壓力；短線壓力應看今天自己造出的高點39600.83。</p>
+<h2>8. 明日觀察重點</h2>
+<p>1. 39600.83（今日高點）能否被站穩，若開盤直接跌破代表今日攻高失敗延續，多方無力。</p>
+<p>2. 外資期貨淨空是否持續擴大突破10萬口整數關卡，單日增減若再度超過水位1%以上才具訊號力。</p>
+<p>3. 外資投信鏡像對峙持續存在，留意期貨波動放大的風險。</p>
+<p>4. 期現價差正價差能否延續，若再度翻回逆價差，則今天的翻轉只是單日雜訊。</p>
+<p>5. 融資若在指數轉弱時仍連續增加，需留意散戶槓桿轉為助跌因子。</p>
+<h2>9. 隔日觀察清單</h2>
+<p>本清單依 <code>short_watchlist.條件</code> 篩選：量價背離（量比≥1.5且收黑或上影線/實體≥1.5）、籌碼轉弱（外資連續賣超≥2天）、過熱回落（對10日均線乖離≥8.0%且收黑）。收黑定義為「收盤&lt;開盤」，與漲跌幅正負無關——例如表中蔚華科漲跌幅+3.24%卻仍判定收黑，因為它是開高走低（開130.0收127.5）。</p>
+<p>全市場命中108檔（命中2條件7檔、命中1條件101檔、無檔命中3條件），本表列出命中檔中量比最高的前15檔（清單上限15）。命中檔中可先賣後買106檔、本表15檔全數可先賣後買。</p>
+<table><thead><tr>
+<th>代號</th>
+<th>名稱</th>
+<th>漲跌幅%</th>
+<th>收黑</th>
+<th>量比</th>
+<th>對10日均乖離%</th>
+<th>外資連續賣超天數</th>
+<th>融券餘額(股)</th>
+<th>命中條件</th>
+</tr></thead><tbody>
+<tr><td>3712</td><td>永崴投控</td><td>0.87</td><td>false</td><td>34.76</td><td>-2.58</td><td>2</td><td>6,303,000</td><td>量價背離、籌碼轉弱</td></tr>
+<tr><td>3004</td><td>豐達科</td><td>-3.02</td><td>false</td><td>2.42</td><td>-12.11</td><td>2</td><td>1,135,284</td><td>量價背離、籌碼轉弱</td></tr>
+<tr><td>0053</td><td>元大科技市值</td><td>0.73</td><td>true</td><td>2.41</td><td>-81.64</td><td>2</td><td>1,181,000</td><td>量價背離、籌碼轉弱</td></tr>
+<tr><td>2345</td><td>智邦</td><td>1.51</td><td>true</td><td>1.84</td><td>5.83</td><td>3</td><td>861,198</td><td>量價背離、籌碼轉弱</td></tr>
+<tr><td>2049</td><td>上銀</td><td>3.74</td><td>false</td><td>1.78</td><td>5.84</td><td>3</td><td>3,401,322</td><td>量價背離、籌碼轉弱</td></tr>
+<tr><td>00990A</td><td>主動元大AI新經濟</td><td>0.48</td><td>true</td><td>1.61</td><td>-0.92</td><td>3</td><td>13,967,000</td><td>量價背離、籌碼轉弱</td></tr>
+<tr><td>3055</td><td>蔚華科</td><td>3.24</td><td>true</td><td>0.98</td><td>8.61</td><td>3</td><td>2,856,000</td><td>籌碼轉弱、過熱回落</td></tr>
+<tr><td>2374</td><td>佳能</td><td>9.96</td><td>false</td><td>8.62</td><td>19.87</td><td>2</td><td>29,728,255</td><td>籌碼轉弱</td></tr>
+<tr><td>1795</td><td>美時</td><td>5.56</td><td>false</td><td>3.84</td><td>13.94</td><td>2</td><td>14,299,252</td><td>籌碼轉弱</td></tr>
+<tr><td>3380</td><td>明泰</td><td>4.61</td><td>false</td><td>3.53</td><td>5.36</td><td>0</td><td>14,231,000</td><td>量價背離</td></tr>
+<tr><td>3044</td><td>健鼎</td><td>-3.00</td><td>true</td><td>3.40</td><td>1.59</td><td>0</td><td>2,170,000</td><td>量價背離</td></tr>
+<tr><td>4583</td><td>台灣精銳</td><td>8.59</td><td>false</td><td>3.32</td><td>11.72</td><td>2</td><td>111,000</td><td>籌碼轉弱</td></tr>
+<tr><td>2376</td><td>技嘉</td><td>-5.45</td><td>true</td><td>2.89</td><td>-10.15</td><td>0</td><td>48,529,924</td><td>量價背離</td></tr>
+<tr><td>3653</td><td>健策</td><td>9.91</td><td>false</td><td>2.73</td><td>1.59</td><td>2</td><td>1,360,470</td><td>籌碼轉弱</td></tr>
+<tr><td>2467</td><td>志聖</td><td>6.80</td><td>false</td><td>2.61</td><td>9.16</td><td>3</td><td>961,949</td><td>籌碼轉弱</td></tr>
+</tbody></table>
+<p>佳能（融券餘額29,728,255股）與技嘉（融券餘額48,529,924股）融券水位偏高，若股價持續走高，需留意軋空風險，尤其佳能今日已接近漲停。本清單未經回測、不含預期報酬，僅代表今日符合篩選條件，不構成任何操作建議。</p>
+<h2>10. 一句話總結</h2>
+<p>指數收紅但上影線攻高失敗、廣度健康與外資現貨期貨同步轉空並存，籌碼結構弱於盤面表象，能否站穩39600是關鍵。</p>
+<p class='note'>本報告由程式自動彙整公開數據生成，非投資建議。數據若與交易所公告不符，以交易所為準。</p>
+
+  <footer>資料來源：TWSE／TPEx／TAIFEX 公開資料、Yahoo Finance。自動產生，未經人工覆核。</footer>
+</div>
+</body>
+</html>
