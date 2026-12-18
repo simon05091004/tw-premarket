@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import re
 from dataclasses import dataclass, field, asdict
 from datetime import date, datetime, timedelta
@@ -23,6 +24,8 @@ from typing import Any
 
 from .fetch import (  # 共用既有工具，不重複實作
     MIRROR_RATIO,
+    OI_FLAT_LOTS,
+    OI_FLAT_PCT,
     _get_json,
     _get_text,
     _num,
@@ -659,6 +662,211 @@ def fetch_dividend_drag(d: date) -> dict | None:
 
 
 # ---------------------------------------------------------------------------
+# 指標四：外資大小、韭菜指數（小台散戶多空比）
+# ---------------------------------------------------------------------------
+#
+# 這兩個是市面籌碼表的常用口徑。算法用 2026-11-30～12-17 共 14 個交易日
+# 對過一張公開流傳的籌碼表，兩欄逐日完全相符（見 tests/test_foreign_retail.py）。
+#
+#   外資大小 = 外資大台淨未平倉 + 外資小台淨未平倉 ÷ 4      （大台約當口數，不含微台）
+#   韭菜指數 = −三大法人小台淨未平倉合計 ÷ 小台全市場未平倉 × 100%
+#
+# 散戶的部位沒有人公布，是用「全市場 − 三大法人」倒推的：散戶多單 = 未平倉 − 法人多單、
+# 散戶空單 = 未平倉 − 法人空單，兩者相減，未平倉消掉，剩下的就是法人淨部位的相反數。
+
+# 同一個商品，兩支端點的代號不同：三大法人那支叫 MXF，每日行情那支叫 MTX。
+MINI_INST_ID = "MXF"
+MINI_DAILY_ID = "MTX"
+# 小台每點 50 元、大台 200 元：4 口小台 = 1 口大台。
+MINI_PER_BIG = 4
+# 韭菜指數絕對值低於此值 → 接近中性，不給散戶方向。
+# 起始值：對帳的 14 天在 -20% 到 +20% 之間擺盪，只有 -3.5% 那天貼近 0。
+# 累積一段時間後可以依實際分布調整。
+RETAIL_NEUTRAL_PCT = 5.0
+FOREIGN_RETAIL_DAYS = 5
+
+
+def _round_half_away(x: float) -> int:
+    """
+    四捨五入到整數，.5 一律遠離 0（Excel ROUND 的規則，市面籌碼表多半用它）。
+
+    小台 ÷ 4 會留下 .25／.5／.75。Python 的 round() 是銀行家捨入（.5 取偶數），
+    遇到 .5 時有一半機會跟籌碼表差 1 口。
+    """
+    return int(math.copysign(math.floor(abs(x) + 0.5), x))
+
+
+def _inst_net_from_rows(rows: list[list[str]] | None) -> dict[str, dict[str, float]]:
+    """期交所「三大法人－區分各期貨契約－依日期」CSV → {日期: {外資／投信／自營商: 未平倉淨口數}}。"""
+    if not rows or len(rows) < 2:
+        return {}
+    header = [c.strip() for c in rows[0]]
+    i_date = next((i for i, h in enumerate(header) if "日期" in h), None)
+    i_ident = next((i for i, h in enumerate(header) if "身份別" in h or "身分別" in h), None)
+    # 「多空未平倉口數淨額」；同列還有一欄「多空未平倉契約金額淨額」，靠「口數」分開
+    i_net = next(
+        (i for i, h in enumerate(header) if "未平倉" in h and "淨額" in h and "口數" in h), None
+    )
+    if None in (i_date, i_ident, i_net):
+        return {}
+
+    out: dict[str, dict[str, float]] = {}
+    for r in rows[1:]:
+        if len(r) <= max(i_date, i_ident, i_net):
+            continue
+        val = _num(r[i_net])
+        if val is None:
+            continue
+        ident = r[i_ident].strip()
+        label = next(
+            (lb for key, lb in (("外資", "外資"), ("投信", "投信"), ("自營", "自營商"))
+             if ident.startswith(key)),
+            None,
+        )
+        if label is None:
+            continue
+        out.setdefault(r[i_date].strip().replace("/", "-"), {})[label] = val
+    return out
+
+
+def _mini_oi_from_rows(rows: list[list[str]] | None) -> dict[str, dict]:
+    """
+    期交所每日行情 CSV → {日期: {"未平倉": 全部契約合計, "月合約": {"YYYYMM", ...}}}。
+
+    只取日盤（一般）列：盤後列的未沖銷契約數是「-」。週契約（202612W4）要算進去 ——
+    它也是小台，分母是整個商品的未平倉，排除的只有價差列（月份欄含「/」）。
+    對帳時拿掉週契約，12/16 會從 14.88% 變成 14.92%，就對不上了。
+    """
+    if not rows or len(rows) < 2:
+        return {}
+    header = [c.strip() for c in rows[0]]
+
+    def col(*names: str) -> int | None:
+        return next((header.index(n) for n in names if n in header), None)
+
+    i_date, i_month = col("交易日期"), col("到期月份(週別)", "契約月份")
+    i_oi, i_sess = col("未沖銷契約數"), col("交易時段")
+    if None in (i_date, i_month, i_oi):
+        return {}
+
+    out: dict[str, dict] = {}
+    for r in rows[1:]:
+        if len(r) <= max(x for x in (i_date, i_month, i_oi, i_sess) if x is not None):
+            continue
+        if i_sess is not None and not r[i_sess].strip().startswith("一般"):
+            continue
+        month = r[i_month].strip()
+        if "/" in month:
+            continue
+        oi = _num(r[i_oi])
+        if oi is None:
+            continue
+        entry = out.setdefault(
+            r[i_date].strip().replace("/", "-"), {"未平倉": 0.0, "月合約": set()}
+        )
+        entry["未平倉"] += oi
+        if len(month) == 6 and month.isdigit():
+            entry["月合約"].add(month)
+    return out
+
+
+def _third_wednesday(year: int, month: int) -> date:
+    first = date(year, month, 1)
+    return first + timedelta(days=(2 - first.weekday()) % 7 + 14)
+
+
+def _is_monthly_settlement(ds: str, monthly: set[str]) -> bool:
+    """
+    台指期月合約在當月第三個週三結算，遇假日順延。這裡不靠行事曆推順延：
+    當月合約今天還在行情表上、而且今天已到（或過了）第三個週三，今天就是它的
+    最後交易日 —— 結算完的隔天，這個月份就從行情表消失了。
+    """
+    d = date.fromisoformat(ds)
+    return f"{d.year}{d.month:02d}" in monthly and d >= _third_wednesday(d.year, d.month)
+
+
+def _combine_foreign_retail(
+    tx_inst: dict[str, dict[str, float]],
+    mini_inst: dict[str, dict[str, float]],
+    mini_daily: dict[str, dict],
+    days: int = FOREIGN_RETAIL_DAYS,
+) -> dict | None:
+    """三份已解析的資料 → 逐日序列。純函式，測試直接餵期交所的原始 CSV。"""
+    rows: list[dict] = []
+    for ds in sorted(set(tx_inst) & set(mini_inst) & set(mini_daily)):
+        mini, daily = mini_inst[ds], mini_daily[ds]
+        row: dict[str, Any] = {"date": ds}
+        big_f, mini_f = tx_inst[ds].get("外資"), mini.get("外資")
+        if big_f is not None and mini_f is not None:
+            row["_raw"] = big_f + mini_f / MINI_PER_BIG
+            row["外資大台淨口數"] = big_f
+            row["外資小台淨口數"] = mini_f
+            row["外資大小淨口數"] = _round_half_away(row["_raw"])
+        oi = daily["未平倉"]
+        if all(k in mini for k in ("外資", "投信", "自營商")) and oi:
+            inst_sum = mini["外資"] + mini["投信"] + mini["自營商"]
+            row["三大法人小台淨口數"] = inst_sum
+            row["小台全市場未平倉"] = oi
+            row["韭菜指數_pct"] = round(-inst_sum / oi * 100, 2)
+        row["月結算日"] = _is_monthly_settlement(ds, daily["月合約"])
+        rows.append(row)
+
+    # 增減用沒有四捨五入的值相減，再四捨五入 —— 先各自捨入再相減會差 1 口
+    for prev, cur in zip(rows, rows[1:]):
+        if "_raw" in prev and "_raw" in cur:
+            cur["外資大小單日增減"] = _round_half_away(cur["_raw"] - prev["_raw"])
+        if "韭菜指數_pct" in prev and "韭菜指數_pct" in cur:
+            cur["韭菜指數單日變化_pp"] = round(cur["韭菜指數_pct"] - prev["韭菜指數_pct"], 2)
+    for r in rows:
+        r.pop("_raw", None)
+
+    rows = rows[-days:]
+    if not rows:
+        return None
+    return {
+        "序列": rows,
+        "外資大小算法": (
+            f"外資大台淨未平倉 + 外資小台淨未平倉 ÷ {MINI_PER_BIG}，單位為大台約當口數，"
+            "不含微台；小數四捨五入（.5 遠離 0）"
+        ),
+        "韭菜指數算法": (
+            "散戶小台淨部位 ÷ 小台全市場未平倉（全部月份，含週契約）；"
+            "散戶淨部位 = −三大法人小台淨未平倉合計。正 = 散戶偏多、負 = 散戶偏空"
+        ),
+    }
+
+
+def fetch_foreign_retail_futures(end: date, days: int = FOREIGN_RETAIL_DAYS) -> dict | None:
+    """
+    外資大小與韭菜指數的近 N 日序列。三次期交所請求，都是區間查詢。
+
+    區間抓寬一點：碰上春節這種長假，最前面那天也要有前一個交易日可以相減。
+    """
+    start = end - timedelta(days=days * 2 + 14)
+    q = {"queryStartDate": start.strftime("%Y/%m/%d"), "queryEndDate": end.strftime("%Y/%m/%d")}
+    try:
+        tx = _inst_net_from_rows(_post_csv(TAIFEX_INST, {**q, "commodityId": "TXF"}))
+        mini = _inst_net_from_rows(_post_csv(TAIFEX_INST, {**q, "commodityId": MINI_INST_ID}))
+        daily = _mini_oi_from_rows(
+            _post_csv(TAIFEX_DAILY, {"down_type": "1", "commodity_id": MINI_DAILY_ID, **q})
+        )
+    except Exception as exc:  # noqa: BLE001  格式變了就當這項沒資料，不拖垮整份報告
+        log.warning("外資大小／韭菜指數解析失敗: %s", exc)
+        return None
+    if not (tx and mini and daily):
+        log.warning("外資大小／韭菜指數資料不全（大台法人 %d、小台法人 %d、小台行情 %d 天）",
+                    len(tx), len(mini), len(daily))
+        return None
+    out = _combine_foreign_retail(tx, mini, daily, days)
+    # 最後一筆必須是今天。期交所還沒公布時區間查詢照樣回前幾天的資料，
+    # 不擋的話報告會把昨天的數字當成今天的寫。
+    if not out or out["序列"][-1]["date"] != end.isoformat():
+        log.warning("外資大小／韭菜指數沒有 %s 當日資料", end.isoformat())
+        return None
+    return out
+
+
+# ---------------------------------------------------------------------------
 # 組裝
 # ---------------------------------------------------------------------------
 
@@ -674,6 +882,7 @@ class PostPayload:
     market_breadth: dict | None = None
     institutional_cash: dict | None = None
     futures_oi_series: list | None = None
+    foreign_retail_futures: dict | None = None
     foreign_top_stocks: dict | None = None
     foreign_ex_etf: dict | None = None
     margin: dict | None = None
@@ -693,6 +902,71 @@ class PostPayload:
 def _sma(values: list[float], n: int) -> float | None:
     vals = [v for v in values if v is not None]
     return round(sum(vals[-n:]) / n, 2) if len(vals) >= n else None
+
+
+_BULLISH_MOVES = ("減空（回補）", "加多")
+_BEARISH_MOVES = ("加空", "減多")
+
+
+def _derive_foreign_retail(fr: dict | None, index_change: float | None) -> dict[str, Any]:
+    """
+    外資大小與韭菜指數的判定。門檻與組合都在這裡定，prompt 只照著寫 ——
+    「散戶偏多」「外資逆勢加空」交給模型自己看數字判斷的話，同一組數字每天可以講出不同結論。
+    """
+    series = (fr or {}).get("序列") or []
+    if not series:
+        return {}
+    last = series[-1]
+    prev = series[-2] if len(series) >= 2 else None
+    d: dict[str, Any] = {
+        "今日為月結算日": last.get("月結算日"),
+        "前一交易日為月結算日": prev.get("月結算日") if prev else None,
+    }
+
+    lots, chg = last.get("外資大小淨口數"), last.get("外資大小單日增減")
+    verdict = None
+    if lots is not None:
+        d["外資大小_淨口數"] = lots
+        d["外資大小_其中小台口數"] = last.get("外資小台淨口數")
+    if lots and chg is not None:
+        pct = abs(chg) / abs(lots) * 100
+        d["外資大小_單日增減"] = chg
+        d["外資大小_單日增減佔水位_pct"] = round(pct, 2)
+        d["外資大小_動作門檻"] = (
+            f"|單日增減| < 水位的 {OI_FLAT_PCT}% 或 < {OI_FLAT_LOTS} 口 → 持平"
+        )
+        if pct < OI_FLAT_PCT or abs(chg) < OI_FLAT_LOTS:
+            verdict = "持平"
+        elif lots < 0:
+            verdict = "減空（回補）" if chg > 0 else "加空"
+        else:
+            verdict = "加多" if chg > 0 else "減多"
+        d["外資大小_動作判定"] = verdict
+        if index_change and verdict != "持平":
+            # 指數漲、外資卻在期貨偏空操作（或反過來）—— 截圖那張表圈起來的就是這個
+            d["外資大小_與指數反向"] = (index_change > 0) != (verdict in _BULLISH_MOVES)
+
+    leek = last.get("韭菜指數_pct")
+    if leek is not None:
+        side = (
+            "接近中性" if abs(leek) < RETAIL_NEUTRAL_PCT else ("偏多" if leek > 0 else "偏空")
+        )
+        d["韭菜指數_pct"] = leek
+        d["韭菜指數_散戶方向"] = side
+        d["韭菜指數_中性門檻_pct"] = RETAIL_NEUTRAL_PCT
+        prev_leek = prev.get("韭菜指數_pct") if prev else None
+        if prev_leek is not None:
+            d["韭菜指數_前日_pct"] = prev_leek
+            d["韭菜指數_單日變化_pp"] = last.get("韭菜指數單日變化_pp")
+            d["韭菜指數_正負翻轉"] = (
+                "由空翻多" if prev_leek < 0 < leek
+                else ("由多翻空" if prev_leek > 0 > leek else None)
+            )
+        if verdict is not None:
+            # 反向指標的經典組合：外資往一邊動、散戶站在另一邊
+            d["外資偏空動作且散戶偏多"] = verdict in _BEARISH_MOVES and side == "偏多"
+            d["外資偏多動作且散戶偏空"] = verdict in _BULLISH_MOVES and side == "偏空"
+    return d
 
 
 def _derive_post(p: PostPayload) -> dict[str, Any]:
@@ -787,6 +1061,8 @@ def _derive_post(p: PostPayload) -> dict[str, Any]:
                 d["外資投信量級比"] = ratio
                 d["外資投信鏡像對峙"] = bool(foreign * trust < 0 and ratio >= MIRROR_RATIO)
 
+    d.update(_derive_foreign_retail(p.foreign_retail_futures, d.get("當日漲跌")))
+
     day_s = (p.taifex_tx or {}).get("day_session") or {}
     if day_s.get("close") and d.get("加權指數收盤"):
         d["日盤台指期收盤"] = day_s["close"]
@@ -868,6 +1144,7 @@ def build_postmarket_payload(session_date: date, prev_date: date | None = None) 
     p.market_breadth = fetch_market_breadth(session_date)
     p.institutional_cash = fetch_institutional_cash(session_date)
     p.futures_oi_series = fetch_futures_oi_series(session_date)
+    p.foreign_retail_futures = fetch_foreign_retail_futures(session_date)
     p.foreign_top_stocks = fetch_foreign_top_stocks(session_date)
     p.taifex_tx = fetch_taifex_tx(session_date)
     p.margin = fetch_margin(session_date)   # 21:00 後才會有當日資料
@@ -900,6 +1177,7 @@ def build_postmarket_payload(session_date: date, prev_date: date | None = None) 
         ("漲跌家數", p.market_breadth),
         ("三大法人現貨買賣超", p.institutional_cash),
         ("三大法人期貨未平倉", p.futures_oi_series),
+        ("外資大小與韭菜指數", p.foreign_retail_futures),
         ("外資買賣超個股", p.foreign_top_stocks),
         ("外資買賣超排除ETF", p.foreign_ex_etf),
         ("融資餘額", p.margin),
