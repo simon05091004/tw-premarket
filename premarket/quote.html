@@ -24,6 +24,10 @@ td:first-child{white-space:nowrap;padding-right:14px}td.n{text-align:right;white
 .now td{font-weight:700}
 .bar{display:flex;height:26px;border-radius:6px;overflow:hidden;font-size:13px;line-height:26px}
 .bar div{padding:0 8px;white-space:nowrap}.in{background:var(--down-bg);color:var(--down)}.out{background:var(--up-bg);color:var(--up);text-align:right}
+@media(min-width:900px){
+main{max-width:1080px;padding-top:32px}form{max-width:520px}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:0 16px;align-items:start}
+}
 #recent{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 #recent button{padding:8px 14px;background:var(--card);color:inherit;border:1px solid var(--line)}
 </style>
@@ -52,7 +56,7 @@ function render(d){
   const q=d.quote,a=d.analysis,p=a.plan,ch=q.prev_close?q.price-q.prev_close:null;
   const lv=(z,name,c)=>`<tr><td class="${c}">${name}</td><td><b>${zone([z.low,z.high])}</b><br><span class="muted">${esc(z.reasons.join("、"))}</span></td><td class="n">${z.strength}</td></tr>`;
   const tot=(q.in_volume||0)+(q.out_volume||0),r=tot?q.out_volume/tot*100:0;
-  $("out").innerHTML=`
+  $("out").innerHTML=`<div class="cols"><div>
 <section><div>${esc(q.name)} ${esc(q.code)}</div>
 <div class="price ${cls(ch)}">${n(q.price)}</div>
 <div class="${cls(ch)}">${ch==null?"":`${ch>0?"+":""}${ch.toFixed(2)}（${(ch/q.prev_close*100).toFixed(2)}%）`}</div>
@@ -63,11 +67,11 @@ function render(d){
 <tr><td>買進區</td><td class="n">${zone(p.buy)}</td></tr>
 <tr><td>賣出／減碼區</td><td class="n">${zone(p.sell)}</td></tr>
 <tr><td>跌破就停損</td><td class="n">${n(p.stop)}</td></tr>
-<tr><td>賺賠比</td><td class="n">${p.risk_reward==null?"—":p.risk_reward+(p.risk_reward<1?"（不划算）":"")}</td></tr></table></section>
-<section><h2>賣壓與支撐</h2><table>
+<tr><td>賺賠比</td><td class="n">${p.risk_reward==null?"—":p.risk_reward+(p.risk_reward<1?"（不划算）":"")}</td></tr></table></section></div>
+<div><section><h2>賣壓與支撐</h2><table>
 ${a.resistances.slice().reverse().map(z=>lv(z,"賣壓","down")).join("")||'<tr><td colspan="3">上方沒有明顯賣壓</td></tr>'}
 <tr class="now"><td>現價</td><td>${n(q.price)}</td><td></td></tr>
-${a.supports.map(z=>lv(z,"支撐","up")).join("")||'<tr><td colspan="3">下方沒有明顯支撐</td></tr>'}</table></section>
+${a.supports.map(z=>lv(z,"支撐","up")).join("")||'<tr><td colspan="3">下方沒有明顯支撐</td></tr>'}</table></section></div></div>
 <section><h2>判斷依據</h2>${tot?`<div class="bar"><div class="in" style="width:${100-r}%">內盤 ${(100-r).toFixed(0)}%</div><div class="out" style="width:${r}%">外盤 ${r.toFixed(0)}%</div></div>`:""}
 <table>${a.factors.map(f=>`<tr><td>${esc(f.name)}</td><td>${esc(f.text)}</td><td class="n ${cls(f.score)}">${f.score==null?"不計":(f.score>0?"+":"")+Math.round(f.score*100)}</td></tr>`).join("")}</table></section>
 <p class="muted">分數與價位是用固定規則算出來的，沒有經過回測，只供參考，不是投資建議。</p>`;

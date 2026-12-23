@@ -667,7 +667,8 @@ python -m premarket.quote --lan    # 同一個 Wi-Fi 的手機也能開（用電
 2. **Workers & Pages** → **Create** → 選 **Hello World** 範本 → 取名（例如 `quote`）→ **Deploy**
 3. 按 **Edit code**，把原本的程式全部刪掉，貼上 `worker/quote-worker.js` 的全部內容 → **Deploy**
 4. 用手機開 `https://quote.<你的帳號>.workers.dev`，再安裝成 App：
-   iPhone 用 Safari 的「分享 → 加入主畫面」，Android 用 Chrome 的「⋮ → 安裝應用程式」
+   iPhone 用 Safari 的「分享 → 加入主畫面」，Android 用 Chrome 的「⋮ → 安裝應用程式」，
+   電腦用 Chrome 網址列右側的安裝圖示，或 Mac Safari 的「檔案 → 加入 Dock」
 
 網址沒有密碼，知道的人都能查；裡面只有公開行情，沒有個人資料。
 
