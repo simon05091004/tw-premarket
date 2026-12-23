@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>個股籌碼判讀</title>
+<style>
+:root{--bg:#f6f6f3;--card:#fff;--ink:#1d1f21;--muted:#666b70;--line:#e1e1dc;--up:#c62828;--down:#1b7f4b;--up-bg:#fbeaea;--down-bg:#e6f4ec}
+@media(prefers-color-scheme:dark){:root{--bg:#141618;--card:#1e2124;--ink:#eceded;--muted:#a0a6ab;--line:#33373b;--up:#ff7b74;--down:#58c98d;--up-bg:#3a2224;--down-bg:#1c3428}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,"PingFang TC","Microsoft JhengHei",sans-serif}
+main{max-width:720px;margin:auto;padding:20px 16px 48px}
+h1{font-size:20px;margin:0 0 12px}h2{font-size:16px;margin:0 0 10px}
+form{display:flex;gap:8px}
+input{flex:1;min-width:0;font:inherit;font-size:20px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:inherit}
+button{font:inherit;padding:10px 22px;border:0;border-radius:8px;background:var(--ink);color:var(--bg);cursor:pointer}
+section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-top:14px}
+.muted{color:var(--muted);font-size:14px}.up{color:var(--up)}.down{color:var(--down)}
+.price{font-size:34px;font-weight:700;line-height:1.2}
+.action{font-size:26px;font-weight:700}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+td{padding:8px 0;border-top:1px solid var(--line);vertical-align:top}tr:first-child td{border-top:0}
+td:first-child{white-space:nowrap;padding-right:14px}td.n{text-align:right;white-space:nowrap;padding-left:10px}
+.now td{font-weight:700}
+.bar{display:flex;height:26px;border-radius:6px;overflow:hidden;font-size:13px;line-height:26px}
+.bar div{padding:0 8px;white-space:nowrap}.in{background:var(--down-bg);color:var(--down)}.out{background:var(--up-bg);color:var(--up);text-align:right}
+</style>
+<main>
+<h1>個股籌碼判讀</h1>
+<form id="f"><input id="code" aria-label="股票代號" placeholder="輸入代號，例如 0050" autocomplete="off" autocapitalize="characters" maxlength="7" autofocus><button>查詢</button></form>
+<p class="muted" id="status" role="status"></p>
+<div id="out"></div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
+const n=x=>x==null?"—":Number(x).toLocaleString("en-US",{maximumFractionDigits:2});
+const zone=z=>z?(z[0]===z[1]?n(z[0]):`${n(z[0])} – ${n(z[1])}`):"—";
+const cls=x=>x>0?"up":x<0?"down":"";
+let timer,seq=0,cur="";
+function render(d){
+  const q=d.quote,a=d.analysis,p=a.plan,ch=q.prev_close?q.price-q.prev_close:null;
+  const lv=(z,name,c)=>`<tr><td class="${c}">${name}</td><td><b>${zone([z.low,z.high])}</b><br><span class="muted">${esc(z.reasons.join("、"))}</span></td><td class="n">${z.strength}</td></tr>`;
+  const tot=(q.in_volume||0)+(q.out_volume||0),r=tot?q.out_volume/tot*100:0;
+  $("out").innerHTML=`
+<section><div>${esc(q.name)} ${esc(q.code)}</div>
+<div class="price ${cls(ch)}">${n(q.price)}</div>
+<div class="${cls(ch)}">${ch==null?"":`${ch>0?"+":""}${ch.toFixed(2)}（${(ch/q.prev_close*100).toFixed(2)}%）`}</div>
+<div class="muted">${esc(q.date)} ${esc(q.time)}${q.closed?" 已收盤":" 盤中"}　成交 ${n(q.volume)} 張</div></section>
+<section><div class="action ${cls(a.action==="偏多"?1:a.action==="偏空"?-1:0)}">${esc(a.action)}</div>
+<div>${esc(a.verdict)}</div>${a.warnings.map(w=>`<div><b>注意：</b>${esc(w)}</div>`).join("")}<div class="muted">多空分數 ${a.score}（−100 到 +100）　資料完整度 ${Math.round(a.coverage*100)}%</div></section>
+<section><h2>參考價位</h2><table>
+<tr><td>買進區</td><td class="n">${zone(p.buy)}</td></tr>
+<tr><td>賣出／減碼區</td><td class="n">${zone(p.sell)}</td></tr>
+<tr><td>跌破就停損</td><td class="n">${n(p.stop)}</td></tr>
+<tr><td>賺賠比</td><td class="n">${p.risk_reward==null?"—":p.risk_reward+(p.risk_reward<1?"（不划算）":"")}</td></tr></table></section>
+<section><h2>賣壓與支撐</h2><table>
+${a.resistances.slice().reverse().map(z=>lv(z,"賣壓","down")).join("")||'<tr><td colspan="3">上方沒有明顯賣壓</td></tr>'}
+<tr class="now"><td>現價</td><td>${n(q.price)}</td><td></td></tr>
+${a.supports.map(z=>lv(z,"支撐","up")).join("")||'<tr><td colspan="3">下方沒有明顯支撐</td></tr>'}</table></section>
+<section><h2>判斷依據</h2>${tot?`<div class="bar"><div class="in" style="width:${100-r}%">內盤 ${(100-r).toFixed(0)}%</div><div class="out" style="width:${r}%">外盤 ${r.toFixed(0)}%</div></div>`:""}
+<table>${a.factors.map(f=>`<tr><td>${esc(f.name)}</td><td>${esc(f.text)}</td><td class="n ${cls(f.score)}">${f.score==null?"不計":(f.score>0?"+":"")+Math.round(f.score*100)}</td></tr>`).join("")}</table></section>
+<p class="muted">分數與價位是用固定規則算出來的，沒有經過回測，只供參考，不是投資建議。</p>`;
+}
+async function load(code){
+  clearTimeout(timer);const me=++seq;
+  if(code!==cur)$("out").innerHTML="";
+  cur=code;$("status").textContent="讀取中…";
+  let closed=false;
+  try{
+    const r=await fetch("/api/quote?code="+encodeURIComponent(code)),d=await r.json();
+    if(me!==seq)return;
+    if(!r.ok)throw Error(d.error);
+    render(d);closed=d.quote.closed;
+    $("status").textContent=closed?"":"盤中每 15 秒自動更新";
+  }catch(e){if(me!==seq)return;$("status").textContent="查不到："+e.message;return}
+  if(!closed)timer=setTimeout(()=>load(code),15000);
+}
+$("f").onsubmit=e=>{e.preventDefault();const c=$("code").value.trim().toUpperCase();if(c){history.replaceState(null,"","?code="+encodeURIComponent(c));load(c)}};
+const c0=new URLSearchParams(location.search).get("code");if(c0){$("code").value=c0;load(c0.toUpperCase())}
+</script>
+</html>
