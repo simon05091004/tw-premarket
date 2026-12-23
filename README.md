@@ -657,3 +657,19 @@ python -m premarket.quote --lan    # 同一個 Wi-Fi 的手機也能開（用電
 
 **權重和門檻是經驗值，沒有回測過**，只供參考，不是投資建議。資料來自 Yahoo
 股市頁面內嵌的 JSON，不是正式 API；頁面改版時會直接報錯，不會拿猜的數字頂替。
+
+### 手機雲端版（Cloudflare Workers）
+
+`worker/quote-worker.js` 是同一套功能的單一檔案版，貼到 Cloudflare 就能用手機隨時開，
+電腦不必開著。免費方案即可，不需要任何金鑰。
+
+1. 到 https://dash.cloudflare.com 註冊並登入
+2. **Workers & Pages** → **Create** → 選 **Hello World** 範本 → 取名（例如 `quote`）→ **Deploy**
+3. 按 **Edit code**，把原本的程式全部刪掉，貼上 `worker/quote-worker.js` 的全部內容 → **Deploy**
+4. 用手機開 `https://quote.<你的帳號>.workers.dev`，再用瀏覽器的「加入主畫面」
+
+網址沒有密碼，知道的人都能查；裡面只有公開行情，沒有個人資料。
+
+要改程式請改 `worker/src.js` 或 `premarket/quote.html`，跑 `python tools/build_worker.py`
+後重新貼上。評分規則在 `premarket/quote_analysis.py` 與 `worker/src.js` 各有一份，
+要一起改；`tests/test_worker.py` 會比對兩邊結果，不一致就失敗。

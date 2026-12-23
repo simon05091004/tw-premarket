@@ -51,7 +51,7 @@ def _clip(x: float) -> float:
 
 
 def _ma(closes: list[float], n: int) -> float | None:
-    return sum(closes[-n:]) / n if len(closes) >= n else None
+    return round(sum(closes[-n:]) / n, 4) if len(closes) >= n else None
 
 
 def atr(bars: list[dict], n: int = 14) -> float | None:
@@ -245,7 +245,8 @@ def analyze(q: dict, daily: list[dict], inst: list[dict]) -> dict:
     got = [f for f in factors if f["score"] is not None]
     weight = sum(f["weight"] for f in got)
     coverage = weight / sum(WEIGHTS.values())
-    score = round(100 * sum(f["score"] * f["weight"] for f in got) / weight) if weight else 0
+    # 先換成整數再加總：浮點加總的誤差會讓 x.5 分在不同版本捨入成不同結果
+    score = round(sum(round(f["score"] * 100) * f["weight"] for f in got) / weight) if weight else 0
 
     supports, resistances = find_levels(q, done, vw, mas, a)
 
