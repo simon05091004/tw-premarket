@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>個股籌碼判讀</title>
-<meta name="apple-mobile-web-app-title" content="籌碼判讀">
+<!--APP-->
 <style>
 :root{--bg:#f6f6f3;--card:#fff;--ink:#1d1f21;--muted:#666b70;--line:#e1e1dc;--up:#c62828;--down:#1b7f4b;--up-bg:#fbeaea;--down-bg:#e6f4ec}
 @media(prefers-color-scheme:dark){:root{--bg:#141618;--card:#1e2124;--ink:#eceded;--muted:#a0a6ab;--line:#33373b;--up:#ff7b74;--down:#58c98d;--up-bg:#3a2224;--down-bg:#1c3428}}
@@ -24,10 +24,13 @@ td:first-child{white-space:nowrap;padding-right:14px}td.n{text-align:right;white
 .now td{font-weight:700}
 .bar{display:flex;height:26px;border-radius:6px;overflow:hidden;font-size:13px;line-height:26px}
 .bar div{padding:0 8px;white-space:nowrap}.in{background:var(--down-bg);color:var(--down)}.out{background:var(--up-bg);color:var(--up);text-align:right}
+#recent{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+#recent button{padding:8px 14px;background:var(--card);color:inherit;border:1px solid var(--line)}
 </style>
 <main>
 <h1>個股籌碼判讀</h1>
-<form id="f"><input id="code" aria-label="股票代號" placeholder="輸入代號，例如 0050" autocomplete="off" autocapitalize="characters" maxlength="7" autofocus><button>查詢</button></form>
+<form id="f"><input id="code" aria-label="股票代號" placeholder="輸入代號，例如 0050" autocomplete="off" autocapitalize="characters" maxlength="7"><button>查詢</button></form>
+<div id="recent" aria-label="最近查過"></div>
 <p class="muted" id="status" role="status"></p>
 <div id="out"></div>
 </main>
@@ -37,7 +40,14 @@ const esc=s=>String(s??"").replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
 const n=x=>x==null?"—":Number(x).toLocaleString("en-US",{maximumFractionDigits:2});
 const zone=z=>z?(z[0]===z[1]?n(z[0]):`${n(z[0])} – ${n(z[1])}`):"—";
 const cls=x=>x>0?"up":x<0?"down":"";
-let timer,seq=0,cur="";
+let timer,seq=0,cur="",recent=[];
+try{recent=JSON.parse(localStorage.getItem("recent"))||[]}catch{}
+function remember(q){
+  recent=[{code:q.code,name:q.name},...recent.filter(r=>r.code!==q.code)].slice(0,8);
+  try{localStorage.setItem("recent",JSON.stringify(recent))}catch{}
+  showRecent();
+}
+function showRecent(){$("recent").innerHTML=recent.map(r=>`<button type="button" data-code="${esc(r.code)}">${esc(r.code)} ${esc(r.name)}</button>`).join("")}
 function render(d){
   const q=d.quote,a=d.analysis,p=a.plan,ch=q.prev_close?q.price-q.prev_close:null;
   const lv=(z,name,c)=>`<tr><td class="${c}">${name}</td><td><b>${zone([z.low,z.high])}</b><br><span class="muted">${esc(z.reasons.join("、"))}</span></td><td class="n">${z.strength}</td></tr>`;
@@ -71,12 +81,17 @@ async function load(code){
     const r=await fetch("/api/quote?code="+encodeURIComponent(code)),d=await r.json();
     if(me!==seq)return;
     if(!r.ok)throw Error(d.error);
-    render(d);closed=d.quote.closed;
+    render(d);if(recent[0]?.code!==d.quote.code)remember(d.quote);closed=d.quote.closed;
     $("status").textContent=closed?"":"盤中每 15 秒自動更新";
   }catch(e){if(me!==seq)return;$("status").textContent="查不到："+e.message;return}
   if(!closed)timer=setTimeout(()=>load(code),15000);
 }
-$("f").onsubmit=e=>{e.preventDefault();const c=$("code").value.trim().toUpperCase();if(c){history.replaceState(null,"","?code="+encodeURIComponent(c));load(c)}};
+function go(c){$("code").value=c;$("code").blur();history.replaceState(null,"","?code="+encodeURIComponent(c));load(c)}
+$("f").onsubmit=e=>{e.preventDefault();const c=$("code").value.trim().toUpperCase();if(c)go(c)};
+$("recent").onclick=e=>{const b=e.target.closest("button");if(b)go(b.dataset.code)};
+// 從背景切回來時立刻更新，免得把昨天的價位當成現在的
+document.addEventListener("visibilitychange",()=>{if(document.hidden)clearTimeout(timer);else if(cur)load(cur)});
+showRecent();
 const c0=new URLSearchParams(location.search).get("code");if(c0){$("code").value=c0;load(c0.toUpperCase())}
 </script>
 </html>

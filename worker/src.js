@@ -8,6 +8,13 @@
 // 兩邊要一起改；tests/test_worker.py 會拿大量隨機資料比對，不一致就失敗。
 
 const PAGE = "__PAGE__";
+const ICONS = "__ICONS__"; // {尺寸: base64 PNG}
+const MANIFEST = {
+  name: "個股籌碼判讀", short_name: "籌碼判讀", lang: "zh-Hant", id: "/", start_url: "/", scope: "/",
+  display: "standalone", background_color: "#1d1f21", theme_color: "#1d1f21",
+  icons: ["192", "512"].flatMap(n => ["any", "maskable"].map(purpose =>
+    ({ src: `/icon-${n}.png`, sizes: `${n}x${n}`, type: "image/png", purpose }))),
+};
 
 const WEIGHTS = { trade_side: 25, institution: 20, vwap: 15, trend: 25, book: 7, volume: 8 };
 const MIN_COVERAGE = 0.6, BULL = 25, BEAR = -25, CLUSTER_PCT = 0.006, CLUSTER_ATR = 0.3;
@@ -316,6 +323,12 @@ export default {
     });
     if (url.pathname === "/")
       return new Response(PAGE, { headers: { "Content-Type": "text/html; charset=utf-8" } });
+    if (url.pathname === "/manifest.webmanifest")
+      return new Response(JSON.stringify(MANIFEST), { headers: { "Content-Type": "application/manifest+json; charset=utf-8" } });
+    const icon = /^\/icon-(\d+)\.png$/.exec(url.pathname);
+    if (icon && ICONS[icon[1]])
+      return new Response(Uint8Array.from(atob(ICONS[icon[1]]), c => c.charCodeAt(0)),
+        { headers: { "Content-Type": "image/png", "Cache-Control": "public, max-age=86400" } });
     if (url.pathname !== "/api/quote") return new Response("not found", { status: 404 });
     try {
       return json(200, await lookup(url.searchParams.get("code") || ""));
