@@ -146,12 +146,13 @@ def market_traded_on(day: date) -> bool | None:
     問不出來就回 None,讓主流程照常往下跑,真的沒資料會被既有的
     「超過半數資料源失敗」攔下來，那條路徑至少是響亮的。
     """
-    rows = fetch.fetch_taiex_ohlc(day, lookback=1)
-    if not rows:
+    dates = fetch.fetch_taiex_month_dates(day)
+    if dates is None:
         return None  # 端點給不出答案，不要假裝知道
-    # lookback=1 回的是「≤ day 的最後一根 K 棒」：等於 day 就是有開盤，
-    # 早於 day 就表示證交所答得出來、但那天沒有交易。
-    return rows[-1].get("date") == day.isoformat()
+    # 只看 day 那個月：證交所答得出這個月、而 day 不在裡面，才算確定休市。
+    # 原本用 fetch_taiex_ohlc(lookback=1)，它會連上個月一起抓；當月抓失敗時
+    # 最後一根 K 棒變成上個月底，真正的交易日就被當成休市（2026-12-24）。
+    return day.isoformat() in dates
 
 
 def emit_error(msg: str) -> None:

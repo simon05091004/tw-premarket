@@ -20,6 +20,7 @@ import tempfile
 import unittest
 import io
 from contextlib import redirect_stdout
+from datetime import date
 from pathlib import Path
 from unittest.mock import patch
 
@@ -156,6 +157,38 @@ class TestTruncationDetection(unittest.TestCase):
             self.assertEqual(
                 analyze.generate_brief({"missing": []}, session="postmarket"), "被截斷的開頭"
             )
+
+    def test_effort_is_sent(self) -> None:
+        """
+        要明確送出 effort，不能靠預設值。
+
+        Sonnet 5 不設 effort 時是 high，思考量大到 2026-11-21、12-24 兩次盤後
+        都把 16000 tokens 寫滿、正文只剩 4000 字元左右，報告作廢、錢照付。
+        """
+        seen: dict = {}
+        outer = self
+
+        class FakeMessages:
+            def create(self, **kw):
+                seen.update(kw)
+
+                class Resp:
+                    content = [outer._Block()]
+                    usage = outer._Usage()
+                    stop_reason = "end_turn"
+                return Resp()
+
+        class FakeClient:
+            def __init__(self, **_kw):
+                self.messages = FakeMessages()
+
+        with (
+            patch.dict("os.environ", {"ANTHROPIC_API_KEY": "test-not-used"}),
+            patch.object(analyze.anthropic, "Anthropic", FakeClient),
+        ):
+            analyze.generate_brief({"missing": []}, session="postmarket")
+        self.assertEqual(seen.get("output_config"), {"effort": analyze.EFFORT})
+        self.assertEqual(analyze.EFFORT, "medium", "預設要是 medium，不是 Sonnet 5 自己的 high")
 
 
 class TestApiErrorClassification(unittest.TestCase):
@@ -387,6 +420,59 @@ class TestHolidaySkip(unittest.TestCase):
             code = main_mod.main()
         self.assertEqual(code, 0)
         chk.assert_not_called()
+
+
+class TestMarketTradedOn(unittest.TestCase):
+    """
+    market_traded_on 只能看目標日那個月的資料。
+
+    2026-12-24（週四，有開盤）的盤後被當成休市安靜跳過：原本的實作會連上個月
+    一起抓，12 月那次抓失敗、11 月成功時，最後一根 K 棒是 11 月底，看起來就像
+    12/24 沒有交易。25 分鐘後的備援判斷正確，但那時 API 餘額已經用完。
+    """
+
+    DAY = date(2026, 12, 24)
+
+    def _check(self, *responses):
+        """依序回傳 responses 給 _get_json，回 (結果, 被呼叫的 params 清單)。"""
+        calls: list = []
+
+        def fake(url, params=None):
+            calls.append(params)
+            return responses[len(calls) - 1] if len(calls) <= len(responses) else None
+
+        with patch.object(main_mod.fetch, "_get_json", side_effect=fake):
+            return main_mod.market_traded_on(self.DAY), calls
+
+    @staticmethod
+    def _month(*days: str) -> dict:
+        return {"stat": "OK", "data": [[f"115/12/{d}", "1", "1", "1", "1"] for d in days]}
+
+    def test_traded(self) -> None:
+        result, _ = self._check(self._month("23", "24"))
+        self.assertIs(result, True)
+
+    def test_holiday(self) -> None:
+        result, _ = self._check(self._month("23", "26"))
+        self.assertIs(result, False)
+
+    def test_current_month_failure_is_unknown_not_holiday(self) -> None:
+        """當月抓不到 = 不知道。上個月的資料再完整，也不能拿來判斷 12/24。"""
+        prev_month = {"stat": "OK", "data": [["115/11/30", "1", "1", "1", "1"]]}
+        result, calls = self._check(None, prev_month)
+        self.assertIsNone(result, "當月抓失敗被當成休市 —— 12/24 的盤後就是這樣消失的")
+        self.assertEqual(len(calls), 1, "只該問目標日那個月")
+        self.assertEqual(calls[0]["date"], "20261224")
+
+    def test_no_trading_yet_this_month_is_holiday(self) -> None:
+        """月初連假（元旦）：證交所明確說這個月還沒有資料，那天就是沒開盤。"""
+        result, _ = self._check({"stat": "很抱歉，沒有符合條件的資料!"})
+        self.assertIs(result, False)
+
+    def test_unrecognised_stat_is_unknown(self) -> None:
+        """看不懂的 stat 一律當問不出來 —— 寧可照跑，也不要誤判休市。"""
+        result, _ = self._check({"stat": "系統忙碌中"})
+        self.assertIsNone(result)
 
 
 class TestErrorAnnotation(unittest.TestCase):
