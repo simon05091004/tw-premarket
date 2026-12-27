@@ -408,6 +408,31 @@ def _months_back(d: date, n: int) -> date:
     return d
 
 
+def fetch_taiex_month_dates(day: date) -> set[str] | None:
+    """
+    day 所在月份、證交所有指數資料的日期（ISO 字串）。給「那天有沒有開盤」用。
+
+    只問 day 那個月，刻意不用 fetch_taiex_ohlc：那支會連上個月一起抓，當月那次
+    抓失敗、上個月成功時，它回的最後一根 K 棒是上個月底，看起來就像 day 沒開盤。
+    2026-12-24（週四，有開盤）的盤後就是這樣被當成休市，安靜跳過、沒有任何通知。
+
+    回傳：
+      set（可能是空的）  證交所答得出來：這些日期有資料
+      None               問不出來（連線失敗、回 HTML、或看不懂的 stat）
+    """
+    js = _get_json(TWSE_TAIEX_HIST, {"date": day.strftime("%Y%m%d"), "response": "json"})
+    if not js:
+        return None
+    stat = str(js.get("stat", ""))
+    if stat == "OK":
+        return {iso for r in js.get("data", []) if (iso := _roc_to_iso(r[0]))}
+    # 月初連假（例如元旦）時，當月還沒有任何交易日，證交所回這句。
+    # 只認這一句：其他看不懂的 stat 一律當「問不出來」，寧可照跑也不要誤判休市。
+    if "沒有符合條件" in stat:
+        return set()
+    return None
+
+
 def fetch_taiex_ohlc(trade_date: date, lookback: int = 20) -> list[dict] | None:
     """
     加權指數日 OHLC，供計算均線與波段幅度。

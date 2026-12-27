@@ -15,7 +15,13 @@ MODEL = os.getenv("CLAUDE_MODEL", "claude-sonnet-5")
 # max_tokens 是「思考 + 回應文字」的總上限,不是回應長度上限。
 # Sonnet 5 預設開 adaptive thinking,盤後 payload 大、思考量高,
 # 8000 會被思考吃掉大半,導致正文寫到一半就撞上限。
+# 不再往上加：非串流請求超過約 21000 時 SDK 會要求改用串流。
 MAX_TOKENS = 16000
+# 思考深度。Sonnet 5 不設時是 high,16000 照樣偶爾被思考吃光 ——
+# 2026-11-21、12-24 兩次盤後都寫滿 16000 tokens,正文卻只有 4000 字元左右,
+# 報告作廢、錢照付（每次約 US$0.16）。medium 思考較少，正文才有空間。
+# 想調回來設 BRIEF_EFFORT=high（可選 low / medium / high / xhigh / max）。
+EFFORT = os.getenv("BRIEF_EFFORT", "medium")
 MIN_BRIEF_CHARS = 500  # 低於此長度視為產出失敗（正常報告 1500 字元以上）
 
 
@@ -116,17 +122,19 @@ def generate_brief(
     system_prompt = _load_system_prompt(session)
     user_content = "\n".join(parts)
     log.info(
-        "送出 API：system %d 字元、payload %d 字元（其中今日數據 %d）、max_tokens=%d",
+        "送出 API：system %d 字元、payload %d 字元（其中今日數據 %d）、max_tokens=%d、effort=%s",
         len(system_prompt),
         len(user_content),
         len(parts[1]),
         MAX_TOKENS,
+        EFFORT,
     )
 
     try:
         resp = client.messages.create(
             model=MODEL,
             max_tokens=MAX_TOKENS,
+            output_config={"effort": EFFORT},
             system=system_prompt,
             messages=[{"role": "user", "content": user_content}],
         )
