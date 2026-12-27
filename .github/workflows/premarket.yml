@@ -28,6 +28,11 @@ on:
         description: "由外部定時服務觸發（視同排程，手動觸發不要勾）"
         type: boolean
         default: false
+      # 手動補送預設只送自己。頻道有別人在看，同一份報告重發等於騷擾訂閱者。
+      to_channel:
+        description: "補送時也發到 Telegram 頻道（測試頻道用）"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -129,11 +134,16 @@ jobs:
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          # 選用：分享用的頻道，沒設就只送自己。只有這一步拿得到頻道 id，
+          # 失敗警告那幾步都沒有，不會把內部錯誤發給訂閱者。
+          # 新報告一定發；報告已存在的手動補送要勾 to_channel 才發。
+          TELEGRAM_CHANNEL_ID: ${{ (steps.gen.outputs.skipped != 'true' || inputs.to_channel) && secrets.TELEGRAM_CHANNEL_ID || '' }}
           PAGES_URL: ${{ vars.PAGES_URL }}
         run: |
           # 日期留空時腳本自己找最新一份 —— 手動補送走的就是這條。
           python3 -m premarket.notify_telegram --session premarket \
-            --date "${{ steps.gen.outputs.report_date }}"
+            --date "${{ steps.gen.outputs.report_date }}" \
+            --run-url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
 
       # LINE 通知。沒設 secret 的人（例如 fork 的人）自動略過，不會讓 workflow 失敗。
       # 用 broadcast 而非 push：不需要知道自己的 userId，發給所有加好友的人即可。

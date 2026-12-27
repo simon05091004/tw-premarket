@@ -19,6 +19,8 @@ Telegram 推播：把剛產出的報告摘要送到手機。
 環境變數:
   TELEGRAM_BOT_TOKEN  BotFather 給的權杖；沒設就安靜略過（fork 的人不會被影響）
   TELEGRAM_CHAT_ID    自己跟 bot 的對話 id
+  TELEGRAM_CHANNEL_ID 選用：分享用的頻道（或群組）id。設了才會把摘要也發過去；
+                      失敗警告一律只送 TELEGRAM_CHAT_ID，不會出現在頻道
   PAGES_URL           GitHub Pages 網址，用來組「看完整報告」的連結
   GITHUB_REPOSITORY   沒有 Pages 時的退路：連到 repo 裡的 .md
 """
@@ -47,6 +49,9 @@ HTTP_TIMEOUT = 20
 SUMMARY_LIMIT = 140
 DETAIL_LIMIT = 300
 HARD_LIMIT = 3900
+
+# 頻道的讀者不是自己，看到的可能只有這則訊息，沒看過網頁報告裡的那行聲明。
+CHANNEL_DISCLAIMER = "本訊息由程式自動彙整公開數據生成，僅供參考，非投資建議。"
 
 SUMMARY_KEY = "一句話總結"
 WEEKDAYS = "一二三四五六日"
@@ -240,6 +245,13 @@ def build_report_message(sess: Session, iso: str, md: str) -> tuple[str, list[st
     return "\n\n".join(parts)[:HARD_LIMIT], missing
 
 
+def build_channel_message(text: str) -> str:
+    """頻道版 = 自己收到的那則 + 免責聲明。
+
+    text 已經截在 HARD_LIMIT，加上這行仍在 Telegram 的 4096 字元以內。"""
+    return f"{text}\n\n<i>{esc(CHANNEL_DISCLAIMER)}</i>"
+
+
 def build_failure_message(
     sess: Session, reason: str, iso: str = "", published: bool = False
 ) -> str:
@@ -341,29 +353,50 @@ def describe(body: str) -> str:
     return " ".join(body.split())[:200]
 
 
-def deliver(text: str, button: tuple[str, str] | None, token: str, chat_id: str) -> int:
-    """送出並把結果翻成 exit code。
+def deliver(
+    text: str,
+    button: tuple[str, str] | None,
+    token: str,
+    chat_id: str,
+    *,
+    label: str = "Telegram",
+    check: str = "TELEGRAM_BOT_TOKEN／TELEGRAM_CHAT_ID",
+) -> int:
+    """送出並把結果翻成 exit code。label／check 讓錯誤講得出是哪一邊、該查哪個 secret。
 
     一定要看回應碼：Telegram 權杖打錯會回 404、chat id 錯會回 400，
     兩種都還是一次正常的 HTTP 往返 —— 不檢查的話通知默默停掉,
     而 step 是綠的。這正是 LINE 那次九個交易日沒人發現的原因。"""
     code, body = send(text, token=token, chat_id=chat_id, button=button)
     if 200 <= code < 300:
-        print(f"Telegram 已送出（HTTP {code}）", flush=True)
+        print(f"{label} 已送出（HTTP {code}）", flush=True)
         return 0
     desc = describe(body)
     if code in (400, 401, 403, 404):
         # 設定錯誤：重試也不會好，要有人去改 secret。
         emit_error(
-            f"Telegram 推播失敗（HTTP {code}）：{desc}。"
-            "請檢查 TELEGRAM_BOT_TOKEN／TELEGRAM_CHAT_ID。報告本身不受影響。"
+            f"{label} 推播失敗（HTTP {code}）：{desc}。"
+            f"請檢查 {check}。報告本身不受影響。"
         )
         return 1
     # 5xx 與連線問題屬暫時性，不值得為它把整個 run 變紅。
     emit_warning(
-        f"Telegram 推播失敗（HTTP {code}）：{desc}。可能是暫時性問題，報告本身不受影響。"
+        f"{label} 推播失敗（HTTP {code}）：{desc}。可能是暫時性問題，報告本身不受影響。"
     )
     return 0
+
+
+def deliver_to_channel(
+    text: str,
+    button: tuple[str, str] | None,
+    token: str,
+    channel_id: str,
+) -> int:
+    return deliver(
+        build_channel_message(text), button, token, channel_id,
+        label="Telegram 頻道",
+        check="TELEGRAM_CHANNEL_ID，以及 bot 是不是頻道管理員、有沒有發文權限",
+    )
 
 
 # --------------------------------------------------------------------------
@@ -380,13 +413,14 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="報告有發布，失敗的只是通知（配合 --failure，例如 LINE 額度用完）",
     )
-    ap.add_argument("--run-url", default="", help="執行紀錄連結（配合 --failure）")
+    ap.add_argument("--run-url", default="", help="執行紀錄連結（警告訊息的按鈕）")
     ap.add_argument("--dry-run", action="store_true", help="只印訊息，不送出")
     args = ap.parse_args(argv)
     sess = SESSIONS[args.session]
 
     token = (os.getenv("TELEGRAM_BOT_TOKEN") or "").strip()
     chat_id = (os.getenv("TELEGRAM_CHAT_ID") or "").strip()
+    channel_id = (os.getenv("TELEGRAM_CHANNEL_ID") or "").strip()
     if not args.dry_run and not (token and chat_id):
         # fork 的人沒設 secret 就安靜略過，不要讓他的 workflow 變紅。
         print("沒有 TELEGRAM_BOT_TOKEN／TELEGRAM_CHAT_ID，略過 Telegram 推播。", flush=True)
@@ -435,7 +469,26 @@ def main(argv: list[str] | None = None) -> int:
         print(f"--- 按鈕: {button} ---")
         return 0
 
-    return deliver(text, button, token, chat_id)
+    rc = deliver(text, button, token, chat_id)
+    # 警告是給自己處理問題用的，頻道的讀者看了只會困惑，所以 --failure 不送頻道。
+    if args.failure or not channel_id:
+        return rc
+
+    # 自己那則失敗也照送：兩邊各自獨立，和 LINE／Telegram 的關係一樣。
+    if deliver_to_channel(text, button, token, channel_id) == 0:
+        return rc
+    if rc:
+        return rc    # 自己那則也送不出去（多半是權杖失效），再送警告也到不了
+    # 頻道停掉時自己的摘要照常會到，不講的話不會發現訂閱的人都沒收到。
+    deliver(
+        build_failure_message(
+            sess, "頻道沒送出：頻道 ID 填錯，或 bot 不是頻道管理員。", iso, published=True
+        ),
+        ("看執行紀錄", args.run_url.strip()),
+        token,
+        chat_id,
+    )
+    return 1
 
 
 if __name__ == "__main__":
