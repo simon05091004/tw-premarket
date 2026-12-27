@@ -450,5 +450,100 @@ class TestCli(unittest.TestCase):
         self.assertIn("台股盤前分析", out)
 
 
+class TestChannel(unittest.TestCase):
+    """分享用的頻道有別人在看：摘要要到，內部的錯誤警告一則都不能漏過去。"""
+
+    CHANNEL = "-1001234567890"
+    REPORT = ["--session", "premarket", "--date", "2026-11-04",
+              "--run-url", "https://github.com/a/b/actions/runs/9"]
+
+    def _run(self, argv, responses=None, channel=CHANNEL):
+        """responses：{chat_id: (code, body)}，沒列的一律 200。回 (rc, 輸出, [payload])。"""
+        sent = []
+
+        def fake(url, payload):
+            sent.append(payload)
+            return (responses or {}).get(payload["chat_id"], (200, '{"ok":true}'))
+
+        env = {**ENV, "PAGES_URL": "https://x.github.io/y", "TELEGRAM_CHANNEL_ID": channel}
+        buf = io.StringIO()
+        with patch.dict("os.environ", env, clear=True):
+            with patch.object(tg, "_http_post", side_effect=fake):
+                with redirect_stdout(buf):
+                    rc = tg.main(argv)
+        return rc, buf.getvalue(), sent
+
+    def test_report_goes_to_both(self):
+        rc, _, sent = self._run(self.REPORT)
+        self.assertEqual(rc, 0)
+        self.assertEqual([p["chat_id"] for p in sent], [CHAT, self.CHANNEL])
+        mine, channel = sent
+        self.assertTrue(channel["text"].startswith(mine["text"]))
+        self.assertIn("非投資建議", channel["text"])
+        self.assertNotIn("非投資建議", mine["text"])
+        self.assertEqual(channel["reply_markup"], mine["reply_markup"])
+
+    def test_no_channel_configured(self):
+        """沒設（或補送沒勾 to_channel，workflow 會給空字串）就跟以前一樣只送自己。"""
+        for value in ("", "  "):
+            _, _, sent = self._run(self.REPORT, channel=value)
+            self.assertEqual([p["chat_id"] for p in sent], [CHAT])
+
+    def test_warnings_never_reach_the_channel(self):
+        for extra in ([], ["--published"]):
+            _, _, sent = self._run(["--failure", "--reason", "壞了", *extra])
+            self.assertEqual([p["chat_id"] for p in sent], [CHAT])
+
+    def test_missing_report_warning_stays_private(self):
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "premarket-2026-01-02.md").write_text("## 一句話總結\n\n舊的。\n", "utf-8")
+            with patch.object(tg, "DOCS", Path(d)):
+                rc, _, sent = self._run(self.REPORT)
+        self.assertEqual(rc, 1)
+        self.assertEqual([p["chat_id"] for p in sent], [CHAT])
+
+    def test_channel_failure_is_reported_to_me(self):
+        bad = {self.CHANNEL: (403, '{"ok":false,"description":"bot is not a member"}')}
+        rc, out, sent = self._run(self.REPORT, bad)
+        self.assertEqual(rc, 1)
+        self.assertIn("TELEGRAM_CHANNEL_ID", out)
+        self.assertEqual([p["chat_id"] for p in sent], [CHAT, self.CHANNEL, CHAT])
+        self.assertIn("通知有問題", sent[2]["text"])
+        self.assertIn("頻道沒送出", sent[2]["text"])
+        self.assertIn("actions/runs/9", str(sent[2]["reply_markup"]))
+
+    def test_channel_outage_is_only_a_warning(self):
+        rc, out, sent = self._run(self.REPORT, {self.CHANNEL: (503, "down")})
+        self.assertEqual(rc, 0)
+        self.assertIn("暫時性", out)
+        self.assertEqual(len(sent), 2)
+
+    def test_my_chat_failing_does_not_block_the_channel(self):
+        rc, _, sent = self._run(self.REPORT, {CHAT: (400, '{"description":"chat not found"}')})
+        self.assertEqual(rc, 1)
+        self.assertEqual([p["chat_id"] for p in sent], [CHAT, self.CHANNEL])
+
+    def test_longest_message_still_fits_telegram(self):
+        text = tg.build_channel_message("字" * tg.HARD_LIMIT)
+        self.assertLessEqual(len(text), 4096)
+
+
+class TestChannelWorkflow(unittest.TestCase):
+    """頻道 id 只能出現在摘要那一步。加到警告步驟的話，擋的只剩程式裡那一個 if。"""
+
+    WORKFLOWS = DOCS.parent / ".github" / "workflows"
+
+    def test_only_the_report_step_gets_the_channel(self):
+        for name in ("premarket", "postmarket"):
+            yml = (self.WORKFLOWS / f"{name}.yml").read_text("utf-8")
+            steps = [s for s in yml.split("\n      - ") if "secrets.TELEGRAM_CHANNEL_ID" in s]
+            self.assertEqual([s.splitlines()[0] for s in steps], ["name: Telegram 推播"], name)
+            self.assertIn("steps.gen.outputs.skipped != 'true' || inputs.to_channel", steps[0])
+            self.assertIn("      to_channel:\n", yml)
+
+    def test_fx_alerts_do_not_use_the_channel(self):
+        self.assertNotIn("CHANNEL_ID", (self.WORKFLOWS / "fx.yml").read_text("utf-8"))
+
+
 if __name__ == "__main__":
     unittest.main()
