@@ -75,6 +75,8 @@ _NUM_PREFIX = re.compile(r"^\d+\s*[.、)]\s*")
 # 不然「3.5% 的跌幅…」這種以數字開頭的句子會被當成第 3 項。
 _LIST_ITEM = re.compile(r"^(?:[-*]\s+|(\d+)(?:[.)]\s+|、\s*))(.*)$")
 _SENTENCE_ENDS = "。！？!?"
+# prompts/*_system.md 規定的免責聲明開頭，每份報告都有。
+DISCLAIMER_MARK = "本報告由程式"
 
 
 # --------------------------------------------------------------------------
@@ -132,7 +134,12 @@ def clean_body(body: str) -> list[str]:
     lines: list[str] = []
     for raw in body.splitlines():
         s = raw.strip()
-        if not s or s.startswith(">"):          # 空行與免責聲明
+        # 免責聲明靠內容認，不靠「> 」開頭：2026-12-24 的盤後把總結本身寫成引用、
+        # 免責聲明反而沒有「> 」，結果推出去的「一句話總結」是免責聲明。
+        # 引用只是排版，去掉記號、內容照收。
+        if s.startswith(">"):
+            s = s.lstrip("> ").strip()
+        if not s or DISCLAIMER_MARK in s:
             continue
         if s.startswith("|") or set(s) <= set("-|: "):  # 表格：手機上擠成一團
             continue

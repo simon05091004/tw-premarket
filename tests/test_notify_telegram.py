@@ -78,6 +78,21 @@ class TestSectionSplit(unittest.TestCase):
         lines = tg.clean_body(found[1])
         self.assertEqual(lines, ["訊號分歧，追價前先確認量能。"])
 
+    def test_quoted_summary_with_plain_disclaimer(self):
+        """
+        格式倒過來時也要抓對：總結寫成引用、免責聲明沒有「> 」。
+
+        2026-12-24 的盤後就是這樣，原本「丟掉 > 開頭的行」的寫法把總結丟了、
+        留下免責聲明，推出去的「一句話總結」是免責聲明，而且測試把之後的
+        每一次排程都擋了下來。
+        """
+        body = (
+            "> 指數長紅但量縮，反彈能否延續要看量能回補。\n\n"
+            "---\n\n"
+            "本報告由程式自動彙整公開數據生成，非投資建議。\n"
+        )
+        self.assertEqual(tg.clean_body(body), ["指數長紅但量縮，反彈能否延續要看量能回補。"])
+
     def test_table_rows_are_dropped(self):
         body = "說明一行。\n\n| 代號 | 名稱 |\n|---|---|\n| 2330 | 台積電 |"
         self.assertEqual(tg.clean_body(body), ["說明一行。"])
@@ -190,7 +205,7 @@ class TestMessageBuilding(unittest.TestCase):
         self.assertIn("11/04", text)
 
     def test_empty_section_counts_as_missing(self):
-        md = "## 8. 一句話總結\n\n> 只有免責聲明。\n"
+        md = "## 8. 一句話總結\n\n> 本報告由程式自動彙整公開數據生成，非投資建議。\n"
         _, missing = tg.build_report_message(tg.SESSIONS["premarket"], "2026-11-04", md)
         self.assertIn("一句話總結", missing)
 
