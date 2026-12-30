@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>台股盤前 · 2026-12-31</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#15171C">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="台股">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Noto+Serif+TC:wght@400;600&family=Noto+Sans+TC:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --paper:#FCFCFA; --ink:#15171C; --muted:#71757E; --rule:#E4E3DE;
+    --up:#C8322B; --down:#0E7A52;
+    --mono:"IBM Plex Mono","Noto Sans TC",monospace;
+    --serif:"Noto Serif TC",Georgia,serif;
+    --sans:"Noto Sans TC",system-ui,sans-serif;
+  }
+  * { box-sizing:border-box; }
+  body {
+    margin:0; background:var(--paper); color:var(--ink);
+    font-family:var(--serif); line-height:1.75;
+    -webkit-text-size-adjust:100%;
+  }
+  .wrap { max-width:44rem; margin:0 auto; padding:2rem 1.25rem 4rem; }
+
+  /* ---- 報頭 ---- */
+  header { border-bottom:2px solid var(--ink); padding-bottom:.75rem; }
+  .switch { margin-top:.6rem; font-family:var(--sans); font-size:.8rem; }
+  .switch a {
+    display:inline-block; padding:.35rem .7rem; border:1px solid var(--rule);
+    border-radius:999px; color:var(--muted); text-decoration:none;
+  }
+  .switch a:active { background:var(--ink); color:var(--paper); }
+  .eyebrow {
+    font-family:var(--mono); font-size:.7rem; letter-spacing:.18em;
+    text-transform:uppercase; color:var(--muted);
+  }
+  h1 {
+    font-family:var(--mono); font-weight:600; font-size:1.6rem;
+    letter-spacing:-.01em; margin:.35rem 0 .1rem;
+  }
+  .sub { font-family:var(--mono); font-size:.78rem; color:var(--muted); }
+
+  /* ---- 簽名：夜間軌跡 ---- */
+  .track {
+    list-style:none; margin:1.5rem 0 2rem; padding:0;
+    display:grid; grid-template-columns:repeat(5,1fr); gap:0;
+    border-top:1px solid var(--rule); border-bottom:1px solid var(--rule);
+  }
+  .track li {
+    padding:.7rem .4rem; text-align:center; position:relative;
+    font-family:var(--mono);
+  }
+  .track li + li { border-left:1px solid var(--rule); }
+  .track .t { display:block; font-size:.68rem; color:var(--muted); letter-spacing:.06em; }
+  .track .lb { display:block; font-size:.72rem; margin:.15rem 0; font-family:var(--sans); }
+  .track .v { display:block; font-size:.8rem; font-weight:600; min-height:1.2em; }
+  .track .now { background:var(--ink); }
+  .track .now .t, .track .now .lb { color:#C9CBD1; }
+  .track .now .v { color:#FFF; }
+  .track .now .v.up { color:#FF8A80; }
+  .track .now .v.down { color:#6EE7B7; }
+
+  /* ---- 數據表 ---- */
+  table {
+    width:100%; border-collapse:collapse; margin:.75rem 0 1.5rem;
+    font-family:var(--mono); font-size:.84rem;
+    font-variant-numeric:tabular-nums;
+  }
+  th, td { padding:.4rem .5rem; border-bottom:1px solid var(--rule); text-align:left; }
+  thead th {
+    font-size:.68rem; letter-spacing:.1em; text-transform:uppercase;
+    color:var(--muted); font-weight:500; border-bottom:1px solid var(--ink);
+  }
+  tbody th { font-weight:500; font-family:var(--sans); }
+  .num { text-align:right; }
+  .up { color:var(--up); }
+  .down { color:var(--down); }
+  .flat { color:var(--muted); }
+
+  /* ---- 內文 ---- */
+  h2 {
+    font-family:var(--mono); font-size:.95rem; font-weight:600;
+    margin:2.25rem 0 .5rem; padding-top:.5rem;
+    border-top:1px solid var(--rule); letter-spacing:.01em;
+  }
+  h3 { font-family:var(--sans); font-size:.9rem; margin:1.25rem 0 .35rem; }
+  p { margin:.6rem 0; font-size:.95rem; }
+  ul { margin:.6rem 0; padding-left:1.1rem; }
+  li { margin:.3rem 0; font-size:.95rem; }
+  strong { font-weight:600; }
+  code { font-family:var(--mono); font-size:.86em; background:#F0EFEA; padding:.05em .3em; }
+  .note {
+    font-family:var(--sans); font-size:.78rem; color:var(--muted);
+    border-left:2px solid var(--rule); padding-left:.75rem; margin-top:2rem;
+  }
+  .missing {
+    font-family:var(--mono); font-size:.75rem; color:var(--down);
+    border:1px solid var(--rule); padding:.6rem .75rem; margin:1rem 0;
+  }
+  footer {
+    margin-top:3rem; padding-top:1rem; border-top:1px solid var(--rule);
+    font-family:var(--mono); font-size:.7rem; color:var(--muted);
+  }
+  @media (max-width:30rem) {
+    .track { grid-template-columns:repeat(3,1fr); }
+    .track li:nth-child(4) { border-left:none; }
+    h1 { font-size:1.3rem; }
+  }
+  @media (prefers-reduced-motion:no-preference) {
+    .wrap { animation:fade .4s ease-out; }
+    @keyframes fade { from { opacity:0; transform:translateY(4px); } to { opacity:1; } }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="eyebrow">台股盤前 · Pre-market</div>
+    <h1>2026-12-31</h1>
+    <div class="sub">產生於 2026-12-31 06:39 · 前一交易日 2026-12-30</div>
+    <div class="switch"><a href="latest-postmarket.html">看最新盤後籌碼 →</a></div>
+  </header>
+
+  <script>
+    // 註冊失敗（例如用 file:// 開啟）不影響閱讀，靜默略過即可
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", function () {
+        navigator.serviceWorker.register("sw.js").catch(function () {});
+      });
+    }
+  </script>
+
+  <ol class='track'><li class=''><span class='t'>12-30 13:30</span><span class='lb'>台股收盤</span><span class='v flat'>39,076</span></li><li class=''><span class='t'>12-30 15:00</span><span class='lb'>夜盤開始</span><span class='v flat'></span></li><li class=''><span class='t'>12-30</span><span class='lb'>美股收盤</span><span class='v down'>費半 -1.49%</span></li><li class=''><span class='t'>12-31 05:00</span><span class='lb'>夜盤結束</span><span class='v flat'>38,470</span></li><li class='now'><span class='t'>12-31 07:00</span><span class='lb'>現在</span><span class='v down'>夜盤 -735</span></li></ol>
+
+  <h2>國際盤數據</h2>
+  <table>
+    <thead><tr><th>指數／標的</th><th class="num">收盤</th><th class="num">漲跌</th></tr></thead>
+    <tbody><tr><th>道瓊</th><td class='num'>49,962.51</td><td class='num down'>-0.98%</td></tr><tr><th>那斯達克</th><td class='num'>24,729.82</td><td class='num down'>-0.83%</td></tr><tr><th>標普500</th><td class='num'>7,331.44</td><td class='num down'>-0.84%</td></tr><tr><th>費城半導體</th><td class='num'>9,491.35</td><td class='num down'>-1.49%</td></tr><tr><th>台積電ADR</th><td class='num'>341.38</td><td class='num down'>-0.35%</td></tr><tr><th>聯電ADR</th><td class='num'>12.38</td><td class='num down'>-0.96%</td></tr><tr><th>日月光ADR</th><td class='num'>30.63</td><td class='num down'>-0.71%</td></tr><tr><th>VIX</th><td class='num'>16.82</td><td class='num up'>+8.17%</td></tr><tr><th>WTI原油</th><td class='num'>—</td><td class='num'>—</td></tr><tr><th>美債10年殖利率</th><td class='num'>5.06</td><td class='num down'>-0.16%</td></tr><tr><th>美元兌台幣</th><td class='num'>33.04</td><td class='num down'>-0.05%</td></tr><tr><th>日經225</th><td class='num'>60,755.81</td><td class='num up'>+1.35%</td></tr><tr><th>韓國KOSPI</th><td class='num'>5,238.44</td><td class='num up'>+1.93%</td></tr></tbody>
+  </table>
+
+  
+
+  <h2>1. 昨夜關鍵</h2>
+<p>美股三大指數同步收黑：道瓊 -0.98%、那斯達克 -0.83%、標普500 -0.84%，費城半導體 -1.49%，跌幅明顯大於大盤，半導體類股相對弱勢。道瓊與費半盤中皆呈現「開高走低」：道瓊開在接近當日高點，一路殺到接近低點才拉回；費半同樣開高後殺到接近低點收盤，顯示美股尾盤賣壓偏重。VIX 收在 16.82，漲幅 8.17%，仍屬「中性（15–20）」分級，並未進入恐慌區，漲幅看似大但起漲基期低，不宜過度解讀為避險急升。台積電 ADR 收跌 -0.35%，跌幅輕微。</p>
+<h2>2. 夜盤與期現價差</h2>
+<table><thead><tr>
+<th>項目</th>
+<th>數值</th>
+</tr></thead><tbody>
+<tr><td>日盤期現價差</td><td>+129.09 點（正價差）</td></tr>
+<tr><td>夜盤較日盤收盤漲跌</td><td>-735 點／-1.87%</td></tr>
+<tr><td>夜盤相對現貨昨收偏離</td><td>-605.91（跳空參考，非價差）</td></tr>
+</tbody></table>
+<p>日盤期現價差由前一交易日的 +287.56 點收斂至 +129.09 點，正價差仍在，但收斂方向顯示期貨端追價力道減弱。夜盤相對日盤收盤下跌 735 點、跌幅 -1.87%，屬明顯弱勢，是今晚最直接的開盤跳空壓力來源。</p>
+<h2>3. 台積電 ADR：對現貨的增量資訊</h2>
+<p>ADR 溢價偏離基準 -7.12pp，超過 ±4.06pp 門檻，判定「低於基準（ADR 相對現貨轉弱）」，基準樣本量達 60 日，可信度高。</p>
+<p>拆解三腳：ADR 漲跌 -0.35%、美元兌台幣 -0.05%、台積電現貨漲跌 +1.64%，合成 ADR 減現貨報酬差 -2.04%，代表現貨前一日已大漲、但 ADR 並未跟上，兩邊走勢出現落差，這部分是台股尚未反映的弱勢。</p>
+<p>換算指數點數：隱含現貨開盤變動 -6.42%，隱含指數影響約 -753.1 點（以台積電指數權重 30%、參數假設值估算，非當日實測），台積電可解釋夜盤跌點比例達 102.5%，判定「夜盤幾乎可由台積電單獨解釋（弱勢高度集中）」。換句話說，今晚夜盤的跌幅理論上光靠台積電一檔就能解釋完，弱勢集中在權值股而非全面性賣壓——但第 5 節櫃買數據顯示非權值股也同步走弱，這是本篇報告的關鍵交叉驗證點。</p>
+<h2>4. 籌碼</h2>
+<table><thead><tr>
+<th>項目</th>
+<th>數值</th>
+<th>判定</th>
+</tr></thead><tbody>
+<tr><td>外資現貨買賣超</td><td>-164.41 億</td><td>賣超</td></tr>
+<tr><td>投信現貨買賣超</td><td>+19.6 億</td><td>持平／變化有限</td></tr>
+<tr><td>外資台指期淨未平倉</td><td>-104,552 口（-2.45%）</td><td>加空</td></tr>
+<tr><td>投信台指期淨未平倉</td><td>100,671 口（-0.64%）</td><td>持平／變化有限</td></tr>
+<tr><td>自營商台指期淨未平倉</td><td>-3,416 口（+27.75%）</td><td>減空（回補）</td></tr>
+</tbody></table>
+<p>外資現貨賣超＋期貨加空，兩端方向一致偏空。外資淨未平倉水位百分位 15.3%，分級「淨空偏高」，但此為結構性部位（避險／套利對沖），不代表方向性賭空，水位偏高本身不是加碼訊號。</p>
+<p>融資餘額 4202.69 億，較前日 +17.46 億（+0.42%），動作判定持平，日變化無訊號。槓桿面要看的是「融資餘額較起點變化 -28.56%」對照「指數較起點變化 -17.43%」，判定「指數下跌、融資同步去化」——槓桿隨指數走弱收縮，並非追漲堆疊。需注意觀察起點為 2026-09-08，並非本波低點，此判定不等於整波反彈的槓桿變化。</p>
+<h2>5. 櫃買 vs 上市</h2>
+<p>櫃買 -0.26%、加權 +0.78%，相對強弱 -1.04pp，超過 0.5pp 門檻，判定「櫃買相對弱（賣壓不限於權值股，偏全面性）」。近 5 日累計 -0.29pp（樣本僅 6 日，基準暫定），分化尚非長期趨勢。櫃買上市成交值比 0.323，較前一日 0.255 上升，資金並未明顯轉向中小型股避險。</p>
+<h2>6. 關鍵價位</h2>
+<table><thead><tr>
+<th>指標</th>
+<th>數值</th>
+</tr></thead><tbody>
+<tr><td>對5日均線乖離</td><td>+2.28%</td></tr>
+<tr><td>對10日均線乖離</td><td>+2.08%</td></tr>
+<tr><td>對20日均線乖離</td><td>+1.18%</td></tr>
+<tr><td>距近20日高點</td><td>9.16%</td></tr>
+<tr><td>距近20日低點</td><td>10.82%</td></tr>
+</tbody></table>
+<p>指數收 39075.91，站上 5日(38206.37)、10日(38279.12)、20日(38618.54) 三條均線，短天期乖離（5日、10日約 2.1–2.3%）明顯高於長天期（20日 1.18%），顯示近期急拉特徵，短線若回測，20日均線附近是較實質的支撐帶。下檔支撐看 20日均線 38618，上檔觀察近20日高點 42655（距離仍有 9.16%，壓力不在眼前）。</p>
+<h2>7. 今日開盤推估與盤面預期</h2>
+<p>夜盤收 38470，較日盤收盤重挫 735 點（-1.87%），且台積電歸因分析顯示此跌幅幾乎可由台積電單獨解釋，但櫃買同步轉弱（偏全面性）削弱了「僅權值股承壓」的解讀。加上外資現貨賣超、期貨加空同向偏空，籌碼面並不支持強勢開盤。預估開盤偏向開低，參考夜盤跌點，缺口可能落在 38500 附近，實際仍須視台積電現貨開盤是否貼近 ADR 隱含跌幅而定。最大變數：台積電現貨開盤表現與 ADR 隱含價的收斂程度，以及非權值股是否出現補跌擴大賣壓。</p>
+<h2>8. 一句話總結</h2>
+<p>夜盤重挫近2%、ADR顯示台積電弱勢集中但櫃買同步走弱，開盤偏向開低，權值與非權值是否同步承壓是今天觀察重點。</p>
+<p class='note'>本報告由程式自動彙整公開數據生成，非投資建議。數據若與交易所公告不符，以交易所為準。</p>
+
+  <footer>資料來源：TWSE／TPEx／TAIFEX 公開資料、Yahoo Finance。自動產生，未經人工覆核。</footer>
+</div>
+</body>
+</html>
