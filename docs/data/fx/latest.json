@@ -1,9 +1,9 @@
 {
- "fetched_at": "2027-01-01T13:07:39+08:00",
+ "fetched_at": "2027-01-01T14:07:57+08:00",
  "sources": {
   "esun": {
    "name": "玉山銀行",
-   "board_time": "2027-01-01T12:30:02+08:00",
+   "board_time": "2027-01-01T13:30:02+08:00",
    "quotes": {
     "EUR": {
      "cash_buy": 34.39,
@@ -55,8 +55,8 @@
  "transfer_cost_bp": 10,
  "market": {
   "USDJPY": {
-   "price": 162.863998,
-   "time": "2027-01-01T11:45:00+08:00"
+   "price": 162.550003,
+   "time": "2027-01-01T14:06:00+08:00"
   },
   "EURUSD": {
    "price": 1.055186,
@@ -144,9 +144,9 @@
     "source": "esun",
     "pair": "USDJPY",
     "implied": 162.63520157325468,
-    "market": 162.863998,
-    "diff_bp": -14.0,
-    "cost_bp": 126.2
+    "market": 162.550003,
+    "diff_bp": 5.2,
+    "cost_bp": 107.2
    },
    {
     "source": "esun",
