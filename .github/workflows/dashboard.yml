@@ -1,0 +1,63 @@
+name: 財經儀表板更新
+
+on:
+  # 跟著另外三個 workflow 跑，不另外設定外部定時服務：外匯（平日 09:00–16:59 每 15 分鐘）
+  # 帶出盤中更新，盤前、盤後各帶一次。GitHub 自己的排程在這個 repo 會遲到好幾小時。
+  workflow_run:
+    workflows: ["外匯牌告追蹤", "台股盤前分析", "台股盤後籌碼分析"]
+    types: [completed]
+    branches: [main]
+  schedule:
+    # 台北週六 06:37：週五的美股收盤，上面三個 workflow 週六都不跑
+    - cron: "37 22 * * 5"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: dashboard
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      TZ: Asia/Taipei
+    steps:
+      # workflow_run 預設 checkout 觸發當下的 commit；要最新的 main 才看得到剛推上去的報告
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - name: 跑測試
+        run: python -m unittest tests.test_dashboard
+
+      - name: 彙整資料
+        run: |
+          # 外匯每 15 分鐘觸發一次，這裡隔次才更新：Pages 每小時大約只給 10 次建置，
+          # 外匯自己已經用掉 4 次。盤前、盤後帶來新報告，一定更新。
+          ARGS=()
+          if [ "${{ github.event.workflow_run.name }}" = "外匯牌告追蹤" ]; then ARGS+=(--min-age 25); fi
+          python -m premarket.dashboard "${ARGS[@]}"
+
+      - name: 推回 repo
+        run: |
+          git config user.name  "premarket-bot"
+          git config user.email "premarket-bot@users.noreply.github.com"
+          git add docs/data/dashboard.json
+          if git diff --staged --quiet; then echo "沒有變動"; exit 0; fi
+          git commit -m "儀表板 $(date '+%Y-%m-%d %H:%M')"
+          for i in 1 2 3; do
+            git pull --rebase && git push && exit 0
+            sleep $((i * 5))
+          done
+          exit 1

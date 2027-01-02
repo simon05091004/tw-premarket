@@ -150,6 +150,7 @@ docs/
   premarket-YYYY-MM-DD.html / .md
   data/payload-*.json   每日原始數據，供下次比對「變化量」
   bus.html              台北等公車，和股票無關的獨立工具，見第十節
+  dashboard.html        iPad 財經儀表板，見第十二節
   fx.html               外匯追蹤（美元／日圓／歐元牌告與套利路徑），見第十一節
   data/fx/              外匯牌告的最新一筆與歷史
 ```
@@ -177,6 +178,7 @@ docs/
 | Yahoo Finance (yfinance) | 美股四大指數、費半、ADR、油價、匯率、公債殖利率 | 非官方 API，偶爾改版 |
 | TWSE RWD JSON | 加權指數 OHLC、成交量值、三大法人現貨、融資餘額、台積電收盤 | 端點格式偶爾調整 |
 | TAIFEX 開放 API（`openapi.taifex.com.tw/v1/`） | 台指期日盤／夜盤、三大法人期貨未平倉（大台、小台）、小台全市場未平倉（盤後的外資大小與韭菜指數） | 只給最近一個交易日；同一商品兩支端點認法不同（小台：名稱「小型臺指期貨」／代號 `MTX`） |
+| 證交所 MIS、CNN | 只給儀表板用，見第十二節 | 非即時或非正式文件化的端點 |
 
 **這三家都不保證 API 穩定。** 所以 `fetch.py` 的每個函式都獨立失敗，
 且 payload 會帶一個 `missing` 陣列告訴 prompt 哪些沒抓到。
@@ -207,6 +209,11 @@ docs/
    查詢時，最新資料仍是 12/31，12/31 晚上那段夜盤（2027-01-01 05:00 收盤，記在 1/4）
    還不在裡面。這時報告會退回前一段夜盤，並在 `missing` 標「最新夜盤台指期（…已過期）」，
    `derived` 不算任何夜盤數字。API 若有當天的夜盤，會自動採用。
+
+**從 GitHub Actions 能不能穩定抓到，還沒有證實。** 2027-01-02 12:17 儀表板的 workflow
+抓 `DailyMarketReportFut` 失敗一次，幾分鐘後從 Mac 抓則正常，原因未查明。所以本機
+dry-run 通過不代表 Actions 上也通；抓取失敗時，實際錯誤（例如 HTTP 狀態碼）會以
+警告顯示在該次 run 的頁面最上方，不用登入就看得到。
 
 欄位名改版時，改 `fetch.py` 的 `taifex_daily()` 與 `taifex_inst_net()` 兩支就好，
 其他函式都從它們拿資料。
@@ -664,3 +671,30 @@ Python 版，比對兩邊的最佳路徑；改了一邊忘了另一邊，這裡�
 **這套東西的價值在於每天固定把同一組數字擺在你眼前，不在於它的結論。**
 把它當儀表板，不要當導航。選股程式也一樣：它輸出的是符合條件的清單，
 不是投資建議。
+
+## 十二、iPad 財經儀表板（`docs/dashboard.html`）
+
+台股、台指期、費半、自選股、國際市場與籌碼放在一頁。不呼叫 Claude API，不花錢。
+
+**放到 iPad 主畫面**：用 Safari 開 `<你的 Pages 網址>/dashboard.html` → 分享 → 加入主畫面。
+
+**換自選股**：改根目錄的 `dashboard_config.json`。上市填 `"market": "tse"`，上櫃填 `"otc"`。
+
+```bash
+python -m premarket.dashboard          # 重新彙整 docs/data/dashboard.json
+python -m unittest tests.test_dashboard
+```
+
+**更新時間**（`.github/workflows/dashboard.yml`）：跟在外匯、盤前、盤後三個 workflow 後面跑，
+不用另外設定 cron-job.org。平日 09:00–16:59 約每 30 分鐘一次，盤前、盤後報告出來後各一次，
+週六清晨補一次週五的美股收盤。
+
+| 項目 | 來源 | 多新 |
+|---|---|---|
+| 加權、櫃買、自選股 | 證交所 MIS | 更新當下的盤中價 |
+| 台指期、三大法人未平倉 | 期交所開放 API | 每日一筆，**沒有盤中即時** |
+| 費半、國際指數、匯率、商品 | Yahoo Finance | 延遲報價或前一日收盤 |
+| 外資買賣超、融資、類股、總結 | 盤後／盤前報告 | 每日 |
+
+燈號與「偏多／整理／偏弱」是均線與籌碼的固定規則（`trend()`、`build_lights()`），不是模型判斷。
+某個來源抓不到時沿用上一份的值，頁面上方會列出是哪幾項。
