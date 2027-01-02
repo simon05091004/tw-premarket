@@ -38,6 +38,8 @@ MIN_INTERVAL = {"www.twse.com.tw": 3.0, "isin.twse.com.tw": 3.0}
 DEFAULT_INTERVAL = 0.5
 RETRIES = 3
 _last_request: dict[str, float] = {}
+# 每個網址最後一次放棄的原因。回傳值只有 None，呼叫端要說明「為什麼沒資料」時查這裡。
+_last_error: dict[str, str] = {}
 
 
 def _throttle(url: str) -> None:
@@ -74,6 +76,7 @@ def _fetch(
             return parse(r)
         except Exception as exc:  # noqa: BLE001
             if attempt == retries:
+                _last_error[url] = f"{type(exc).__name__}: {exc}"
                 log.warning("%s %s 失敗（第 %d 次，放棄）: %s", method, url, attempt, exc)
                 return None
             backoff = 2.0 * attempt
@@ -229,10 +232,24 @@ PAYLOAD_DIR = Path(__file__).resolve().parent.parent / "docs" / "data"
 _taifex_cache: dict[str, list[dict]] = {}
 
 
+def _warn_taifex(url: str, reason: str) -> None:
+    """
+    把抓取失敗的實際原因送上 GitHub run 頁面。
+
+    這支 API 從 Mac 正常、從 Actions 抓失敗過（2027-01-02），而執行日誌要登入才看得到。
+    只在 missing 裡寫「沒有資料」，分不出是被拒絕、逾時還是改版。
+    """
+    msg = f"期交所開放 API {url.rsplit('/', 1)[-1]} 抓取失敗：{reason}"
+    log.warning("%s", msg)
+    if os.getenv("GITHUB_ACTIONS") == "true":
+        print(f"::warning::{' '.join(msg.split())}", flush=True)  # annotation 不能跨行
+
+
 def _taifex_rows(url: str) -> list[dict]:
     if url not in _taifex_cache:
         rows = _get_json(url)
         if not isinstance(rows, list):
+            _warn_taifex(url, _last_error.get(url, "回應不是預期的格式"))
             rows = []
         _taifex_cache[url] = [r for r in rows if isinstance(r, dict)]
         dates = sorted({str(r.get("Date", "")) for r in _taifex_cache[url]})

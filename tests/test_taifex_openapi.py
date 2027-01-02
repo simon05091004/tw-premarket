@@ -8,7 +8,10 @@ fixtures 是 2027-01-02 從 openapi.taifex.com.tw 抓到的原始回應（2026-1
 
 from __future__ import annotations
 
+import contextlib
+import io
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -17,6 +20,8 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+import requests  # noqa: E402
 
 from premarket import fetch, fetch_post  # noqa: E402
 
@@ -217,6 +222,28 @@ class TestParsing(TaifexCase):
             fetch.taifex_inst_net("小型臺指期貨")["2026-12-31"],
             {"外資": -78.0, "投信": -30.0, "自營商": -7509.0},
         )
+
+
+class TestFailureReasonIsVisible(unittest.TestCase):
+    """Actions 上被拒絕時，run 頁面要看得到狀態碼，而不是只有「沒有資料」。"""
+
+    def test_http_status_reaches_the_annotation(self):
+        r = requests.Response()
+        r.status_code, r.reason, r.url = 403, "Forbidden", fetch.TAIFEX_DAILY
+        out = io.StringIO()
+        with mock.patch.object(fetch.requests, "request", return_value=r) as req, \
+                mock.patch.object(fetch.time, "sleep"), \
+                mock.patch.object(fetch, "_taifex_cache", {}), \
+                mock.patch.object(fetch, "_last_error", {}), \
+                mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "true"}), \
+                contextlib.redirect_stdout(out):
+            self.assertEqual(fetch.taifex_daily("TX"), [])
+            self.assertEqual(fetch.taifex_daily("MTX"), [])
+        self.assertEqual(req.call_count, fetch.RETRIES)  # 第二個商品不再重試一輪
+        notes = [l for l in out.getvalue().splitlines() if l.startswith("::warning::")]
+        self.assertEqual(len(notes), 1)
+        self.assertIn("DailyMarketReportFut", notes[0])
+        self.assertIn("403", notes[0])
 
 
 class TestPremarketNightSession(TaifexCase):
