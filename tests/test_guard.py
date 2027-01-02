@@ -22,7 +22,7 @@ import io
 from contextlib import redirect_stdout
 from datetime import date
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -58,7 +58,7 @@ def run_main(brief_result, tmpdir: Path) -> int:
     with (
         patch.object(main_mod, "DOCS", tmpdir),
         patch.object(main_mod, "DATA", tmpdir / "data"),
-        patch.object(main_mod.fetch, "fetch_taiex_ohlc", return_value=[{"close": 1.0}]),
+        patch.object(main_mod, "find_prev_trade_date", return_value=date(2026, 8, 5)),
         # 休市檢查另有專屬測試（TestHolidaySkip）；其餘案例一律當成有開盤，
         # 免得每個測試都要連帶模擬證交所的指數回應。
         patch.object(main_mod, "market_traded_on", return_value=True),
@@ -331,7 +331,7 @@ class TestHolidaySkip(unittest.TestCase):
             patch.object(main_mod, "DOCS", self.tmpdir),
             patch.object(main_mod, "DATA", self.tmpdir / "data"),
             patch.object(main_mod, "market_traded_on", return_value=traded),
-            patch.object(main_mod.fetch, "fetch_taiex_ohlc", return_value=[{"close": 1.0}]),
+            patch.object(main_mod, "find_prev_trade_date", return_value=date(2026, 8, 5)),
             patch(
                 "premarket.fetch_post.build_postmarket_payload", return_value=StubPayload()
             ) as post_fetch,
@@ -410,7 +410,7 @@ class TestHolidaySkip(unittest.TestCase):
             patch.object(main_mod, "DOCS", self.tmpdir),
             patch.object(main_mod, "DATA", self.tmpdir / "data"),
             patch.object(main_mod, "market_traded_on", return_value=False) as chk,
-            patch.object(main_mod.fetch, "fetch_taiex_ohlc", return_value=[{"close": 1.0}]),
+            patch.object(main_mod, "find_prev_trade_date", return_value=date(2026, 8, 5)),
             patch.object(main_mod.fetch, "build_payload", return_value=StubPayload()),
             patch.object(main_mod, "load_history", return_value=[]),
             patch.object(analyze, "generate_brief", return_value=GOOD_BRIEF),
@@ -606,7 +606,7 @@ class TestBackupScheduleGuard(unittest.TestCase):
         with (
             patch.object(main_mod, "DOCS", self.tmpdir),
             patch.object(main_mod, "DATA", self.tmpdir / "data"),
-            patch.object(main_mod.fetch, "fetch_taiex_ohlc", return_value=[{"close": 1.0}]),
+            patch.object(main_mod, "find_prev_trade_date", return_value=date(2026, 8, 5)),
             patch.object(main_mod, "market_traded_on", return_value=True),
             patch("premarket.fetch_post.build_postmarket_payload", return_value=StubPayload()),
             patch.object(analyze, "generate_brief", return_value=GOOD_BRIEF) as brief,
@@ -758,37 +758,151 @@ class TestEtfCacheFallback(unittest.TestCase):
             self.assertIsNone(self.fp.fetch_etf_codes(), "連舊名單都沒有時才回 None")
 
 
+class TestFindPrevTradeDate(unittest.TestCase):
+    """
+    前一交易日要是最後一根 K 棒自己的日期，不是「最近的平日」。
+
+    從 HTTP 回應那層開始模擬（_get_json），不直接假造 fetch_taiex_month_dates：
+    原本的錯就出在 main 對 fetch 函式行為的誤解，假造那一層會測不到。
+    """
+
+    EMPTY = {"stat": "很抱歉，沒有符合條件的資料!"}
+
+    @staticmethod
+    def _month(*days: str) -> dict:
+        """證交所月報表：日期是民國年，後面接開高低收。"""
+        rows = []
+        for iso in days:
+            y, m, d = iso.split("-")
+            rows.append([f"{int(y) - 1911}/{m}/{d}", "1", "2", "1", "2"])
+        return {"stat": "OK", "data": rows}
+
+    def _find(self, today: str, months: dict):
+        """months: {"YYYYMM": 回應}；None 代表那個月抓取失敗。"""
+        self.asked = []
+
+        def fake(_url, params=None, **_kw):
+            self.asked.append(params["date"][:6])
+            return months[params["date"][:6]]
+
+        with patch.object(fetch, "_get_json", side_effect=fake):
+            return main_mod.find_prev_trade_date(date.fromisoformat(today))
+
+    def test_ordinary_weekday(self) -> None:
+        # 月報表含 today 之後的日期（補跑舊日期時），不能拿到未來或當天
+        m = self._month("2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18")
+        self.assertEqual(self._find("2026-12-17", {"202612": m}), date(2026, 12, 16))
+
+    def test_weekend(self) -> None:
+        m = self._month("2026-12-17", "2026-12-18")
+        self.assertEqual(self._find("2026-12-21", {"202612": m}), date(2026, 12, 18))
+
+    def test_weekday_holiday(self) -> None:
+        # 2026-12-25（週五）休市，原本 12-28 的前一日被判成 12-25
+        m = self._month("2026-12-23", "2026-12-24", "2026-12-28")
+        self.assertEqual(self._find("2026-12-28", {"202612": m}), date(2026, 12, 24))
+
+    def test_new_year_crosses_month(self) -> None:
+        # 元旦後第一天：1 月還沒有任何交易日，證交所回「沒有符合條件」
+        months = {"202701": self.EMPTY, "202612": self._month("2026-12-30", "2026-12-31")}
+        self.assertEqual(self._find("2027-01-04", months), date(2026, 12, 31))
+
+    def test_preview_does_not_query_the_future(self) -> None:
+        # 週六預先試跑下週一：問 01-03 證交所會回「查詢日期大於今日」，要改問今天
+        clock = Mock(wraps=main_mod.datetime)
+        clock.now.return_value = main_mod.datetime(2027, 1, 2, 16, 0, tzinfo=main_mod.TPE)
+        queried = []
+
+        def fake(day):
+            queried.append(day)
+            return set() if day.month == 1 else {"2026-12-30", "2026-12-31"}
+
+        with (
+            patch.object(main_mod, "datetime", clock),
+            patch.object(fetch, "fetch_taiex_month_dates", side_effect=fake),
+        ):
+            prev = main_mod.find_prev_trade_date(date(2027, 1, 4))
+        self.assertEqual(prev, date(2026, 12, 31))
+        self.assertEqual(queried[0], date(2027, 1, 2))
+
+    def test_month_has_only_later_days(self) -> None:
+        # 事後補跑 01-04：1 月已經有資料，但都不早於目標日期
+        months = {
+            "202701": self._month("2027-01-04", "2027-01-05"),
+            "202612": self._month("2026-12-31"),
+        }
+        self.assertEqual(self._find("2027-01-04", months), date(2026, 12, 31))
+
+    def test_first_of_month(self) -> None:
+        m = self._month("2026-11-27", "2026-11-30")
+        self.assertEqual(self._find("2026-12-01", {"202611": m}), date(2026, 11, 30))
+
+    def test_long_holiday(self) -> None:
+        # 農曆年：連續休市超過 10 個日曆天，中間好幾個平日
+        m = self._month("2026-02-10", "2026-02-11", "2026-02-23")
+        self.assertEqual(self._find("2026-02-23", {"202602": m}), date(2026, 2, 11))
+
+    def test_current_month_failure_is_not_skipped(self) -> None:
+        # 當月抓失敗、上個月抓得到：不能拿上個月底充數
+        months = {"202612": None, "202611": self._month("2026-11-30")}
+        self.assertIsNone(self._find("2026-12-24", months))
+        self.assertEqual(self.asked, ["202612"], "當月問不出來就該停，不得往上個月找")
+
+    def test_unknown_stat_is_not_a_holiday(self) -> None:
+        months = {"202612": {"stat": "系統忙碌"}, "202611": self._month("2026-11-30")}
+        self.assertIsNone(self._find("2026-12-24", months))
+
+    def test_previous_month_failure(self) -> None:
+        self.assertIsNone(self._find("2027-01-04", {"202701": self.EMPTY, "202612": None}))
+
+
 class TestPrevTradeDateFallback(unittest.TestCase):
-    """問不到加權指數時，改用歷史 payload 的日期回推前一交易日。"""
+    """問不到加權指數時，改用歷史 payload 裡的 K 棒日期回推前一交易日。"""
 
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
         self.data = Path(self._tmp.name)
         self.addCleanup(self._tmp.cleanup)
 
-    def _write(self, *names: str) -> None:
-        for n in names:
-            (self.data / n).write_text("{}", encoding="utf-8")
+    def _write(self, name: str, *bars: str) -> None:
+        (self.data / name).write_text(
+            json.dumps({"taiex_ohlc": [{"date": b} for b in bars]}), encoding="utf-8"
+        )
 
     def _prev(self, today: str):
-        from datetime import date as _date
-
         with patch.object(main_mod, "DATA", self.data):
-            return main_mod.prev_trade_date_from_history(_date.fromisoformat(today))
+            return main_mod.prev_trade_date_from_history(date.fromisoformat(today))
 
     def test_picks_latest_before_today(self) -> None:
-        self._write(
-            "payload-2026-08-07.json",
-            "payload-2026-08-10.json",
-            "postpayload-2026-08-10.json",
-            "etf-codes.json",  # 不是 payload，不能被當成日期
-        )
-        self.assertEqual(str(self._prev("2026-08-11")), "2026-08-10")
+        self._write("payload-2026-08-10.json", "2026-08-06", "2026-08-07")
+        self._write("postpayload-2026-08-10.json", "2026-08-07", "2026-08-10")
+        (self.data / "etf-codes.json").write_text("{}", encoding="utf-8")
+        self.assertEqual(self._prev("2026-08-11"), date(2026, 8, 10))
 
     def test_ignores_today_and_future(self) -> None:
-        # 盤前自己那份 payload 是後寫的，但補跑舊日期時可能已經存在
-        self._write("payload-2026-08-10.json", "payload-2026-08-11.json")
-        self.assertEqual(str(self._prev("2026-08-11")), "2026-08-10")
+        # 補跑舊日期時，當天與之後的 payload 可能已經存在
+        self._write("postpayload-2026-08-12.json", "2026-08-10", "2026-08-11", "2026-08-12")
+        self.assertEqual(self._prev("2026-08-11"), date(2026, 8, 10))
+
+    def test_weekend_is_not_a_gap(self) -> None:
+        self._write("postpayload-2026-08-07.json", "2026-08-07")
+        self.assertEqual(self._prev("2026-08-10"), date(2026, 8, 7))
+
+    def test_holiday_payload_is_not_a_trading_day(self) -> None:
+        # 元旦盤前照跑，留下 payload-2027-01-01.json，裡面最後一根是 12-31。
+        # 證交所問不到時分不出元旦是休市還是漏跑，不得回元旦，也不得悄悄回 12-31。
+        self._write("payload-2027-01-01.json", "2026-12-30", "2026-12-31")
+        self.assertIsNone(self._prev("2027-01-04"))
+
+    def test_stale_history_returns_none(self) -> None:
+        self._write("postpayload-2026-08-05.json", "2026-08-05")
+        self.assertIsNone(self._prev("2026-08-11"))
+
+    def test_broken_or_empty_payload_is_skipped(self) -> None:
+        (self.data / "payload-2026-08-08.json").write_text("{壞掉", encoding="utf-8")
+        (self.data / "payload-2026-08-09.json").write_text('{"taiex_ohlc": null}', encoding="utf-8")
+        self._write("postpayload-2026-08-10.json", "2026-08-10")
+        self.assertEqual(self._prev("2026-08-11"), date(2026, 8, 10))
 
     def test_no_history_returns_none(self) -> None:
         self.assertIsNone(self._prev("2026-08-11"), "沒有歷史檔案時要回 None，讓主流程中止")
@@ -799,7 +913,7 @@ class TestPrevTradeDateFallback(unittest.TestCase):
             # DOCS 也要導到暫存目錄：真實的 docs/ 已經有 DATE 那天的報告，
             # 會先被「報告已存在」的守衛攔下，測不到這裡要驗的中止路徑。
             patch.object(main_mod, "DOCS", self.data),
-            patch.object(main_mod.fetch, "fetch_taiex_ohlc", return_value=None),
+            patch.object(main_mod.fetch, "fetch_taiex_month_dates", return_value=None),
             patch.object(main_mod, "market_traded_on", return_value=True),
         ):
             sys.argv = ["premarket.main", "--session", "postmarket", "--date", DATE]

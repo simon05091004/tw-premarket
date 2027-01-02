@@ -84,42 +84,73 @@ def _target_date(now: datetime, session: str) -> date:
     return now.date()
 
 
-def find_prev_trade_date(today: date, max_back: int = 10) -> date | None:
+def find_prev_trade_date(today: date) -> date | None:
     """
-    往回找最近一個有加權指數資料的日期。
+    today 之前最近一個交易日 = 證交所月報表裡，today 之前最後一根 K 棒自己的日期。
     這同時處理了週末、國定假日與颱風假 —— 不需要自己維護行事曆。
+
+    原本是從昨天往回找平日，只要 fetch_taiex_ohlc(d, lookback=1) 有資料就回 d。
+    但那支在休市日會回更早的 K 棒，所以平日假日一律被當成交易日：2026-12-28 的
+    前一日成了 12-25，2027-01-04 的成了元旦，盤前因此缺八項資料而中止。
+
+    逐月問、不用 fetch_taiex_ohlc，是因為它會略過抓失敗的月份：當月失敗時最後一根
+    是上個月底，看起來像正常答案，其實可能舊了好幾週。這裡只有在證交所明確答出
+    「這個月在 today 之前沒有交易日」時才往上個月找；問不出來就回 None。
     """
-    for i in range(1, max_back + 1):
-        d = today - timedelta(days=i)
-        if d.weekday() >= 5:
-            continue
-        if fetch.fetch_taiex_ohlc(d, lookback=1):
-            log.info("前一交易日: %s", d)
-            return d
+    # 查未來的日期，證交所只回「查詢日期大於今日」，所以最晚問到現在
+    # （週末用 --date 預先試跑下週一時會碰到）。
+    day = min(today - timedelta(days=1), datetime.now(TPE).date())
+    for _ in range(2):  # 休市再長也不會跨過一整個月
+        dates = fetch.fetch_taiex_month_dates(day)
+        if dates is None:
+            log.warning("問不到 %s 的加權指數，無法確定前一交易日。", day.strftime("%Y-%m"))
+            return None
+        earlier = [d for d in dates if d < today.isoformat()]
+        if earlier:
+            prev = date.fromisoformat(max(earlier))
+            log.info("前一交易日: %s", prev)
+            return prev
+        day = day.replace(day=1) - timedelta(days=1)
     return None
 
 
 def prev_trade_date_from_history(today: date) -> date | None:
     """
-    後備：從已產出的 payload 檔名反推前一交易日。
+    後備：證交所問不出來時，從已產出的 payload 反推前一交易日。
 
-    連續問不到加權指數，比起「這幾天全都休市」，更可能是證交所端點故障 ——
-    2026-08-11 盤前就是這樣：12 次請求全回 HTTP 200 加一頁 HTML，整份報告中止。
-    docs/data/ 下每有一個 payload 檔，就代表那天跑成過一份報告,也就是交易日;
-    取最近一個當前一交易日，比直接放棄好。
+    端點故障是真的會發生的 —— 2026-08-11 盤前就是這樣：12 次請求全回 HTTP 200
+    加一頁 HTML，整份報告中止。
 
-    這只影響「往回比較」的基準日,不會讓報告多出數字：真的抓不到的資料源
-    仍會各自進 missing,超過半數失敗照樣中止。
+    只認 payload 裡加權指數 K 棒的日期，不認檔名：盤前在國定假日也會跑，
+    docs/data/payload-2027-01-01.json 就是元旦當天產出的，檔名不代表有開盤。
+
+    找到的日期與 today 之間若還夾著平日，就分不出那幾天是休市還是漏跑了報告，
+    回 None 讓主流程中止：拿太舊的日期當基準，報告看起來正常、數字卻是舊的；
+    中止則會出現在 run 頁面上，而且備援排程還會再試。
     """
-    dates = []
+    known: set[str] = set()
     for f in DATA.glob("*payload-*.json"):
         try:
-            d = date.fromisoformat(f.stem.split("-", 1)[1])
-        except ValueError:
-            continue
-        if d < today:
-            dates.append(d)
-    return max(dates) if dates else None
+            bars = json.loads(f.read_text(encoding="utf-8")).get("taiex_ohlc") or []
+            known.update(b["date"] for b in bars)
+        except Exception:  # noqa: BLE001
+            log.warning("歷史 payload 讀取失敗，略過: %s", f.name)
+    earlier = [d for d in known if d < today.isoformat()]
+    if not earlier:
+        return None
+    prev = date.fromisoformat(max(earlier))
+    gap = [
+        d
+        for i in range(1, (today - prev).days)
+        if (d := prev + timedelta(days=i)).weekday() < 5
+    ]
+    if gap:
+        log.warning(
+            "歷史 payload 只能確認到 %s，無法判斷 %s 是否休市。",
+            prev, "、".join(d.isoformat() for d in gap),
+        )
+        return None
+    return prev
 
 
 def is_trading_day(today: date) -> bool:
@@ -289,11 +320,11 @@ def main() -> int:
     if prev is None:
         prev = prev_trade_date_from_history(today)
         if prev is None:
-            emit_error("問不到加權指數，也沒有歷史 payload 可回推前一交易日，中止。")
+            emit_error("問不到加權指數，歷史 payload 也無法確定前一交易日，中止。")
             return 1
         log.warning(
-            "連續多天問不到加權指數（證交所端點可能故障），"
-            "改用最近一份 payload 的日期 %s 當前一交易日。",
+            "問不到加權指數（證交所端點可能故障），"
+            "改用歷史 payload 裡最後一根 K 棒的日期 %s 當前一交易日。",
             prev,
         )
 
