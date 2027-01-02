@@ -1,7 +1,7 @@
 """
 外資大小與韭菜指數。
 
-fixtures 是期交所 2026-12-14～17 的原始 CSV（三大法人大台、小台、小台每日行情；
+fixtures 是期交所舊下載頁 2026-12-14～17 的原始 CSV（三大法人大台、小台、小台每日行情；
 行情檔的價差列只留幾列當干擾）。期望值取自一張公開流傳的籌碼表 ——
 這兩欄要跟市面的口徑一致，讀者拿報告去對別人的表時才不會差一截。
 """
@@ -9,7 +9,9 @@ fixtures 是期交所 2026-12-14～17 的原始 CSV（三大法人大台、小�
 from __future__ import annotations
 
 import csv
+import json
 import sys
+import tempfile
 import unittest
 from datetime import date
 from pathlib import Path
@@ -17,23 +19,48 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from premarket import fetch_post  # noqa: E402
+from premarket import fetch, fetch_post  # noqa: E402
 
 FIX = Path(__file__).resolve().parent / "fixtures"
+DAYS = [date(2026, 12, d) for d in (14, 15, 16, 17)]
 
 
-def _fake_post_csv(url: str, data: dict) -> list[list[str]]:
-    if "commodityId" in data:
-        name = f"taifex_inst_{data['commodityId']}_20261214-17.csv"
-    else:
-        name = f"taifex_daily_{data['commodity_id']}_20261214-17.csv"
+def _csv_rows(name: str) -> list[dict]:
     with open(FIX / name, encoding="utf-8", newline="") as f:
-        return list(csv.reader(f))
+        return [{k.strip(): v for k, v in r.items() if k} for r in csv.DictReader(f)]
+
+
+def _api(day: date) -> dict[str, list[dict]]:
+    """把 fixtures 中某一天的列改成開放 API 的欄位名 —— 它一次只給一天。"""
+    ds = day.strftime("%Y/%m/%d")
+    inst = [
+        {"Date": day.strftime("%Y%m%d"), "ContractCode": name, "Item": r["身份別"],
+         "OpenInterest(Net)": r["多空未平倉口數淨額"]}
+        for code, name in (("TXF", "臺股期貨"), ("MXF", "小型臺指期貨"))
+        for r in _csv_rows(f"taifex_inst_{code}_20261214-17.csv") if r["日期"] == ds
+    ]
+    daily = [
+        {"Date": day.strftime("%Y%m%d"), "Contract": r["契約"],
+         "ContractMonth(Week)": r["到期月份(週別)"], "Last": r["收盤價"],
+         "OpenInterest": r["未沖銷契約數"], "TradingSession": r["交易時段"]}
+        for r in _csv_rows("taifex_daily_MTX_20261214-17.csv") if r["交易日期"] == ds
+    ]
+    return {fetch.TAIFEX_INST: inst, fetch.TAIFEX_DAILY: daily}
 
 
 def _fetch(end: date) -> dict | None:
-    with mock.patch.object(fetch_post, "_post_csv", side_effect=_fake_post_csv):
-        return fetch_post.fetch_foreign_retail_futures(end)
+    """照實際運作方式逐日跑：每天只看得到當天的 API，前幾天靠自己存下的 payload。"""
+    out = None
+    with tempfile.TemporaryDirectory() as tmp, \
+            mock.patch.object(fetch, "PAYLOAD_DIR", Path(tmp)):
+        for day in [d for d in DAYS if d < end] + [end]:
+            api = _api(min(day, DAYS[-1]))  # 12/18 那天 API 還停在 12/17
+            with mock.patch.object(fetch, "_taifex_cache", {}), \
+                    mock.patch.object(fetch, "_get_json", side_effect=api.get):
+                out = fetch_post.fetch_foreign_retail_futures(day)
+            (Path(tmp) / f"postpayload-{day}.json").write_text(
+                json.dumps({"foreign_retail_futures": out}, ensure_ascii=False), encoding="utf-8")
+    return out
 
 
 class TestMatchesTheChipTable(unittest.TestCase):
@@ -75,12 +102,8 @@ class TestMatchesTheChipTable(unittest.TestCase):
 
 class TestFetchGuards(unittest.TestCase):
     def test_no_data_for_today_means_none_not_yesterdays_numbers(self):
-        # 期交所還沒公布時，區間查詢照樣回前幾天 —— 不能把 12/17 當成 12/18 寫
+        # 期交所還沒公布時，API 給的是前一天 —— 不能把 12/17 當成 12/18 寫
         self.assertIsNone(_fetch(date(2026, 12, 18)))
-
-    def test_unparseable_response_is_missing_not_a_crash(self):
-        with mock.patch.object(fetch_post, "_post_csv", return_value=[["<html>"], ["忙碌中"]]):
-            self.assertIsNone(fetch_post.fetch_foreign_retail_futures(date(2026, 12, 17)))
 
 
 class TestRounding(unittest.TestCase):

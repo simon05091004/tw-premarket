@@ -9,13 +9,13 @@
 
 from __future__ import annotations
 
-import csv
-import io
+import json
 import logging
 import os
 import time
 from dataclasses import dataclass, field, asdict
 from datetime import date, datetime, timedelta
+from pathlib import Path
 from statistics import median, pstdev
 from typing import Any, Callable
 from urllib.parse import urlparse
@@ -120,14 +120,6 @@ def _get_text(
     return _fetch("GET", url, parse, retries=retries, stream=max_seconds is not None)
 
 
-def _post_csv(url: str, data: dict) -> list[list[str]] | None:
-    def parse(r: requests.Response) -> list[list[str]]:
-        r.encoding = "big5"
-        return list(csv.reader(io.StringIO(r.text)))
-
-    return _fetch("POST", url, parse, data=data)
-
-
 def _num(s: Any) -> float | None:
     """把證交所/期交所那種帶逗號、括號負號、破折號的字串轉成 float。"""
     if s is None:
@@ -218,154 +210,239 @@ def fetch_us_market() -> dict[str, dict]:
 # 期交所 TAIFEX
 # ---------------------------------------------------------------------------
 
-TAIFEX_DAILY = "https://www.taifex.com.tw/cht/3/futDataDown"
-TAIFEX_INST = "https://www.taifex.com.tw/cht/3/futContractsDateDown"
+# 2027-01 起 www.taifex.com.tw 的下載頁（futDataDown 等）加了 Cloudflare 人機驗證，
+# 實測收到 403。openapi.taifex.com.tw 是期交所給程式用的官方介面。
+#
+# 代價是它只給「最近一個交易日」、不能指定日期，所以這一段有兩條規矩：
+#   1. 回來的日期不是要求的那天，就當成沒有資料 —— 昨天的數字不能冒充今天的。
+#   2. 增減與序列改由已產出的 payload 補（PAYLOAD_DIR），不再向期交所查區間。
+TAIFEX_API = "https://openapi.taifex.com.tw/v1/"
+TAIFEX_DAILY = TAIFEX_API + "DailyMarketReportFut"
+TAIFEX_INST = (
+    TAIFEX_API
+    + "MarketDataOfMajorInstitutionalTradersDetailsOfFuturesContractsBytheDate"
+)
+PAYLOAD_DIR = Path(__file__).resolve().parent.parent / "docs" / "data"
+
+# 每支端點一次回全部商品（行情約 800KB），同一次執行會用到好幾回，抓一次就好。
+# 失敗也記著：_get_json 已經重試過三次，不必讓每個呼叫端再各等一輪。
+_taifex_cache: dict[str, list[dict]] = {}
+
+
+def _taifex_rows(url: str) -> list[dict]:
+    if url not in _taifex_cache:
+        rows = _get_json(url)
+        if not isinstance(rows, list):
+            rows = []
+        _taifex_cache[url] = [r for r in rows if isinstance(r, dict)]
+        dates = sorted({str(r.get("Date", "")) for r in _taifex_cache[url]})
+        log.info("期交所開放 API %s：%d 列，日期 %s", url.rsplit("/", 1)[-1],
+                 len(_taifex_cache[url]), "、".join(dates) or "無")
+    return _taifex_cache[url]
+
+
+def _taifex_iso(s: Any) -> str | None:
+    """20261231 -> 2026-12-31"""
+    t = str(s or "").strip()
+    return f"{t[:4]}-{t[4:6]}-{t[6:]}" if len(t) == 8 and t.isdigit() else None
+
+
+def taifex_daily(contract: str) -> list[dict]:
+    """
+    某個期貨商品的每日行情（大台 TX、小台 MTX）。
+
+    含週契約（202701W1），不含價差單（月份欄有「/」）—— 價差單的「收盤價」是
+    兩個月份的差，不是點位。沒有成交的契約 close 是 None。
+    """
+    out: list[dict] = []
+    for r in _taifex_rows(TAIFEX_DAILY):
+        month = str(r.get("ContractMonth(Week)", "")).strip()
+        ds = _taifex_iso(r.get("Date"))
+        if str(r.get("Contract", "")).strip() != contract or not ds or not month or "/" in month:
+            continue
+        out.append(
+            {
+                "date": ds,
+                "month": month,
+                "session": str(r.get("TradingSession", "")).strip(),
+                "open": _num(r.get("Open")),
+                "high": _num(r.get("High")),
+                "low": _num(r.get("Low")),
+                "close": _num(r.get("Last")),
+                "volume": _num(r.get("Volume")),
+                "open_interest": _num(r.get("OpenInterest")),
+            }
+        )
+    return out
+
+
+def taifex_inst_net(contract_name: str) -> dict[str, dict[str, float]]:
+    """三大法人在某商品（臺股期貨／小型臺指期貨）的 {日期: {外資／投信／自營商: 未平倉淨口數}}。"""
+    out: dict[str, dict[str, float]] = {}
+    for r in _taifex_rows(TAIFEX_INST):
+        ds, net = _taifex_iso(r.get("Date")), _num(r.get("OpenInterest(Net)"))
+        if str(r.get("ContractCode", "")).strip() != contract_name or not ds or net is None:
+            continue
+        item = str(r.get("Item", "")).strip()
+        for key, label in (("外資", "外資"), ("投信", "投信"), ("自營", "自營商")):
+            if item.startswith(key):
+                out.setdefault(ds, {})[label] = net
+    return out
+
+
+def saved_payloads(prefix: str, start: date, end: date) -> list[dict]:
+    """
+    docs/data/<prefix>-YYYY-MM-DD.json 中檔名日期落在 [start, end] 的，由舊到新。
+
+    讀壞的檔案跳過：少一天歷史只會少一筆增減，不該拖垮整份報告。
+    """
+    found: list[tuple[date, dict]] = []
+    for f in PAYLOAD_DIR.glob(f"{prefix}-*.json"):
+        try:
+            d = date.fromisoformat(f.stem[len(prefix) + 1:])
+            if start <= d <= end:
+                found.append((d, json.loads(f.read_text(encoding="utf-8"))))
+        except (ValueError, OSError) as exc:
+            log.warning("歷史 payload 讀取失敗，略過: %s（%s）", f.name, exc)
+    return [p for _, p in sorted(found, key=lambda x: x[0]) if isinstance(p, dict)]
+
+
+def _adjacent(prev: str, cur: str, trade_dates: list[str] | None) -> bool:
+    """
+    prev 與 cur 是不是相鄰的兩個交易日。
+
+    歷史來自自己的 payload，某天沒產出就會缺一天；拿隔了兩天的數字相減寫成
+    「單日增減」是錯的。trade_dates（加權指數 K 棒的日期）最準；沒有它就只認
+    「中間只隔週末」，遇國定假日會少一筆增減，但不會給錯的。
+    """
+    if trade_dates and prev in trade_dates and cur in trade_dates:
+        return not any(prev < d < cur for d in trade_dates)
+    a, b = date.fromisoformat(prev), date.fromisoformat(cur)
+    return a < b and all(
+        (a + timedelta(days=i)).weekday() >= 5 for i in range(1, (b - a).days)
+    )
+
+
+def unbroken_dates(dates: Any, end: date, trade_dates: list[str] | None) -> list[str]:
+    """
+    以 end 結尾、中間沒有缺交易日的那一段日期。end 本身沒有資料就回空的。
+
+    下游一律把序列的倒數第二筆當「前一交易日」，所以斷掉的更早資料寧可不給。
+    """
+    ds = sorted(d for d in dates if d <= end.isoformat())
+    if not ds or ds[-1] != end.isoformat():
+        return []
+    out = [ds[-1]]
+    for d in reversed(ds[:-1]):
+        if not _adjacent(d, out[0], trade_dates):
+            break
+        out.insert(0, d)
+    return out
 
 
 def fetch_taifex_tx(trade_date: date) -> dict | None:
     """
-    台指期日盤 + 夜盤(盤後交易時段)收盤。
+    台指期日盤 + 夜盤(盤後交易時段)收盤。近月合約取到期月份最小者。
 
-    CSV 欄位含「交易時段」，值為「一般」或「盤後」。近月合約取到期月份最小者。
+    期交所把「盤後」記在結束那天的交易日：同一個日期的盤後，時間上早於一般。
+    開放 API 給的不是 trade_date 時，改用當天盤後存下的那一份（同一天的資料）；
+    也沒有就回 None。
     """
-    ds = trade_date.strftime("%Y/%m/%d")
-    rows = _post_csv(
-        TAIFEX_DAILY,
-        {
-            "down_type": "1",
-            "commodity_id": "TX",
-            "queryStartDate": ds,
-            "queryEndDate": ds,
-        },
-    )
-    if not rows or len(rows) < 2:
+    ds = trade_date.isoformat()
+    rows = [
+        {k: v for k, v in r.items() if k != "date"}
+        for r in taifex_daily("TX")
+        # 只留月契約：週契約的月份碼（202612W5）排序會跑到次月合約前面
+        if r["date"] == ds and r["close"] is not None
+        and len(r["month"]) == 6 and r["month"].isdigit()
+    ]
+    if not rows:
+        for p in saved_payloads("postpayload", trade_date, trade_date):
+            tx = p.get("taifex_tx") or {}
+            if tx.get("day_session"):
+                log.info("台指期 %s：開放 API 沒有這天，改用當天盤後存下的資料", ds)
+                return tx
         return None
 
-    header = [c.strip() for c in rows[0]]
-
-    def col(*names: str) -> int | None:
-        for n in names:
-            if n in header:
-                return header.index(n)
-        return None
-
-    i_month = col("到期月份(週別)", "契約月份")
-    i_close = col("收盤價")
-    i_open = col("開盤價")
-    i_high = col("最高價")
-    i_low = col("最低價")
-    i_sess = col("交易時段")
-    i_vol = col("成交量")
-    i_oi = col("未沖銷契約數")
-    if i_month is None or i_close is None:
-        return None
-
-    parsed: list[dict] = []
-    for r in rows[1:]:
-        if len(r) <= max(x for x in [i_month, i_close, i_sess, i_vol] if x is not None):
-            continue
-        month = r[i_month].strip()
-        # 排除週選/價差商品（月份欄含 "/" 者為價差、含 "W" 者為週合約）
-        if "/" in month or not month[:6].isdigit():
-            continue
-        close = _num(r[i_close])
-        if close is None:
-            continue
-        parsed.append(
-            {
-                "month": month,
-                "session": r[i_sess].strip() if i_sess is not None else "一般",
-                "open": _num(r[i_open]) if i_open is not None else None,
-                "high": _num(r[i_high]) if i_high is not None else None,
-                "low": _num(r[i_low]) if i_low is not None else None,
-                "close": close,
-                "volume": _num(r[i_vol]) if i_vol is not None else None,
-                "open_interest": _num(r[i_oi]) if i_oi is not None else None,
-            }
-        )
-    if not parsed:
-        return None
-
-    near_month = min(p["month"] for p in parsed)
-    near = [p for p in parsed if p["month"] == near_month]
-    day = next((p for p in near if p["session"].startswith("一般")), None)
-    night = next((p for p in near if p["session"].startswith("盤後")), None)
+    near_month = min(r["month"] for r in rows)
+    near = [r for r in rows if r["month"] == near_month]
+    day = next((r for r in near if r["session"].startswith("一般")), None)
+    night = next((r for r in near if r["session"].startswith("盤後")), None)
     return {"near_month": near_month, "day_session": day, "night_session": night}
 
 
-def fetch_futures_oi_series(end: date, days: int = 6) -> list[dict] | None:
+def _oi_history(start: date, end: date) -> dict[str, dict[str, float]]:
+    """已存檔的三大法人台指期淨未平倉，{日期: {外資／投信／自營商: 口數}}。"""
+    out: dict[str, dict[str, float]] = {}
+
+    def put(ds: Any, src: dict, suffix: str) -> None:
+        vals = {
+            label: src[f"{label}{suffix}"]
+            for label in ("外資", "投信", "自營商")
+            if src.get(f"{label}{suffix}") is not None
+        }
+        if ds and vals and start.isoformat() <= ds <= end.isoformat():
+            out[ds] = vals
+
+    # 盤前存的是前一交易日的水位：某天盤後沒跑成，隔天早上的這一份補得回來
+    for p in saved_payloads("payload", start, end):
+        inst = p.get("institutional_futures") or {}
+        put(inst.get("未平倉日期"), inst, "台指期淨未平倉口數")
+    for p in saved_payloads("postpayload", start, end):
+        for row in p.get("futures_oi_series") or []:
+            put(row.get("date"), row, "淨未平倉口數")
+    return out
+
+
+def fetch_futures_oi_series(
+    end: date, days: int = 6, trade_dates: list[str] | None = None
+) -> list[dict] | None:
     """
-    抓一段區間的三大法人台指期未平倉，讓下游能算出單日增減。
+    一段區間的三大法人台指期未平倉，讓下游能算出單日增減。
     外資空單 8.7 萬口是水位；今天加空 3,000 口還是回補 5,000 口，才是訊號。
+
+    最後一筆一定是 end；沒有 end 當天的資料就回 None。
     """
     start = end - timedelta(days=days)
-    rows = _post_csv(
-        TAIFEX_INST,
-        {
-            "queryStartDate": start.strftime("%Y/%m/%d"),
-            "queryEndDate": end.strftime("%Y/%m/%d"),
-            "commodityId": "TXF",
-        },
-    )
-    if not rows or len(rows) < 2:
+    levels = _oi_history(start, end)
+    levels.update(taifex_inst_net("臺股期貨"))
+    dates = [
+        d for d in unbroken_dates(levels, end, trade_dates) if d >= start.isoformat()
+    ]
+    if not dates:
+        log.warning("三大法人期貨未平倉沒有 %s 當日資料", end.isoformat())
         return None
 
-    header = [c.strip() for c in rows[0]]
-    try:
-        i_date = next(i for i, h in enumerate(header) if "日期" in h)
-        i_ident = next(i for i, h in enumerate(header) if "身份別" in h or "身分別" in h)
-    except StopIteration:
-        return None
-
-    i_net = None
-    for i, h in enumerate(header):
-        if "未平倉" in h and "淨額" in h and "口數" in h:
-            i_net = i
-    if i_net is None:
-        lot_cols = [i for i, h in enumerate(header) if h == "口數"]
-        i_net = lot_cols[-1] if lot_cols else None
-    if i_net is None:
-        return None
-
-    by_date: dict[str, dict] = {}
-    for r in rows[1:]:
-        if len(r) <= max(i_date, i_ident, i_net):
-            continue
-        ds = r[i_date].strip().replace("/", "-")
-        ident = r[i_ident].strip()
-        val = _num(r[i_net])
-        if val is None:
-            continue
-        entry = by_date.setdefault(ds, {"date": ds})
-        for key, label in (("外資", "外資"), ("投信", "投信"), ("自營", "自營商")):
-            if ident.startswith(key):
-                entry[f"{label}淨未平倉口數"] = val
-
-    series = sorted(by_date.values(), key=lambda x: x["date"])
+    series = [
+        {"date": d, **{f"{label}淨未平倉口數": v for label, v in levels[d].items()}}
+        for d in dates
+    ]
     # 補上單日變化
-    for i in range(1, len(series)):
+    for prev, cur in zip(series, series[1:]):
         for label in ("外資", "投信", "自營商"):
             k = f"{label}淨未平倉口數"
-            if k in series[i] and k in series[i - 1]:
-                series[i][f"{label}單日增減"] = round(series[i][k] - series[i - 1][k])
-    return series or None
+            if k in cur and k in prev:
+                cur[f"{label}單日增減"] = round(cur[k] - prev[k])
+    return series
 
 
-def fetch_taifex_institutional(trade_date: date) -> dict | None:
+def fetch_taifex_institutional(
+    trade_date: date, trade_dates: list[str] | None = None
+) -> dict | None:
     """
     三大法人台指期未平倉：水位（淨口數）與動作（較前日增減）。
 
     只給水位的話，「外資淨空 8.3 萬口」在連續三天都是 8.3 萬口時讀起來
-    跟今天剛加空兩萬口一模一樣 —— 增減才是當天發生的事。所以這裡抓一小段
-    區間而非單日，用前一個交易日相減補出增減。
+    跟今天剛加空兩萬口一模一樣 —— 增減才是當天發生的事。所以這裡取一小段
+    序列而非單日，用前一個交易日相減補出增減。
     """
-    # 抓 10 天而非預設的 6：碰上農曆年這種長假，6 個日曆天內可能只剩 trade_date
-    # 一個交易日，增減就整欄消失。多抓幾天不多花一次請求（期交所支援區間查詢）。
-    series = fetch_futures_oi_series(trade_date, days=10)
+    # 取 20 天而非預設的 6：碰上農曆年這種長假，6 個日曆天內可能只剩 trade_date
+    # 一個交易日，增減就整欄消失。歷史讀的是本機檔案，多取幾天不花請求。
+    series = fetch_futures_oi_series(trade_date, days=20, trade_dates=trade_dates)
     if not series:
         return None
     last = series[-1]
-    out: dict[str, float | None] = {}
+    out: dict[str, Any] = {}
     for label in ("外資", "投信", "自營商"):
         lots = last.get(f"{label}淨未平倉口數")
         if lots is None:
@@ -375,7 +452,7 @@ def fetch_taifex_institutional(trade_date: date) -> dict | None:
         if chg is not None:
             out[f"{label}台指期淨未平倉_較前日增減"] = chg
     if out:
-        out["未平倉日期"] = last.get("date")
+        out["未平倉日期"] = last["date"]
     return out or None
 
 
@@ -1072,7 +1149,8 @@ def build_payload(
     night = tx_today.get("night_session")
     night_date = today
     if not night:
-        # today 的夜盤還沒出來（假日、期交所延遲）—— 退回前一交易日的。
+        # today 的夜盤還沒出來 —— 退回前一交易日的。開放 API 只有最近一個完整
+        # 交易日，凌晨 05:00 剛收的夜盤通常還不在裡面，所以這會是常態。
         # 這種情況會在最後由 night_session_date != target_session 標進 missing。
         night = tx_prev.get("night_session")
         night_date = prev_trade_date
@@ -1086,8 +1164,10 @@ def build_payload(
             "night_session_date": night_date.isoformat() if night else None,
         }
 
-    p.institutional_futures = fetch_taifex_institutional(prev_trade_date)
     p.taiex_ohlc = fetch_taiex_ohlc(prev_trade_date)
+    p.institutional_futures = fetch_taifex_institutional(
+        prev_trade_date, [b["date"] for b in p.taiex_ohlc or []]
+    )
     p.taiex_turnover = fetch_taiex_turnover(prev_trade_date)
     p.institutional_cash = fetch_institutional_cash(prev_trade_date)
     p.margin = fetch_margin(prev_trade_date)
