@@ -269,7 +269,7 @@ TEMPLATE = """<!doctype html>
     <div class="eyebrow">{eyebrow}</div>
     <h1>{date}</h1>
     <div class="sub">產生於 {generated} · 前一交易日 {prev_date}</div>
-    <div class="switch"><a href="{other_url}">{other_label} →</a></div>
+    <div class="switch"><a href="{other_url}">{other_label} →</a> <a href="dashboard.html">儀表板 →</a></div>
   </header>
 
   <script>

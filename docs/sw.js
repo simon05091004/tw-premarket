@@ -3,13 +3,14 @@
 // 對一份每日更新的財經報告來說，那比打不開更糟。
 // 圖示與 manifest 幾乎不變，用 cache-first 省流量。
 
-const CACHE = "tw-brief-v2";
+const CACHE = "tw-brief-v3";
 const SHELL = [
   "./index.html",
   "./latest-postmarket.html",
   "./manifest.json",
   "./icon-192.png",
   "./icon-512.png",
+  "./dashboard.html",
   "./bus.html",
   "./bus-manifest.json",
   "./bus-icon-192.png",
@@ -76,6 +77,25 @@ self.addEventListener("fetch", (e) => {
             );
           })
         )
+    );
+    return;
+  }
+
+  // data/ 底下的 JSON 會一直更新，也是 network-first。頁面用 ?t=時間 避開瀏覽器快取，
+  // 所以存的時候去掉參數：不然每次開頁都多存一份，離線時也對不中。
+  const url = new URL(req.url);
+  if (origin === self.location.origin && url.pathname.includes("/data/")) {
+    const key = url.origin + url.pathname;
+    e.respondWith(
+      fetch(req)
+        .then((res) => {
+          if (res.ok) {
+            const copy = res.clone();
+            caches.open(CACHE).then((c) => c.put(key, copy));
+          }
+          return res;
+        })
+        .catch(() => caches.match(key).then((hit) => hit || Response.error()))
     );
     return;
   }
