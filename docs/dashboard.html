@@ -131,6 +131,25 @@
     .g3, .g2, .temp { grid-template-columns:1fr; } .g6 { grid-template-columns:repeat(2,minmax(0,1fr)); }
     .wrap { padding-left:16px; padding-right:16px; } .row { grid-template-columns:minmax(0,1fr) auto 128px; gap:8px; } .row svg { display:none; }
   }
+  /* iPad 全螢幕：觸控大螢幕上把大盤、燈號、自選股收進第一個畫面；手機與電腦不變 */
+  @media (min-width:700px) and (min-height:700px) and (pointer:coarse) {
+    .wrap { max-width:none; padding-top:max(10px,env(safe-area-inset-top)); }
+    h1 { font-size:22px; }
+    .banner { margin-top:8px; padding:10px 16px; } .banner p { font-size:15px; line-height:1.5; } .banner small { margin-top:2px; }
+    h2 { margin:14px 0 8px; padding-bottom:3px; font-size:16px; }
+    .grid { gap:10px; }
+    .tile.main { padding:9px 12px; } .tile.main svg { height:28px; margin-top:4px; } .tile.main .d { margin-top:3px; }
+    .light { padding:10px 12px; } .light p { font-size:13.5px; line-height:1.45; } .light .rule { display:none; }
+    .split { grid-template-columns:minmax(0,1fr); }
+    .stocks { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:24px; }
+    .stocks .row { grid-template-columns:minmax(0,1fr) auto 128px; gap:8px; min-height:44px; }
+    .stocks .row svg, .stocks .row > span:empty { display:none; }
+    .stocks .row:nth-of-type(2) { border-top:0; }
+  }
+  @media (min-width:1100px) and (min-height:700px) and (pointer:coarse) {
+    .stocks .row { grid-template-columns:minmax(0,1.2fr) auto minmax(0,1fr) 138px; }
+    .stocks .row svg { display:block; }
+  }
 </style>
 </head>
 <body>
@@ -347,7 +366,13 @@
     var cmp = [["twii", "var(--s1)"], ["sox", "var(--s2)"], ["spx", "var(--s3)"]].filter(function (x) { return ITEMS[x[0]] && ITEMS[x[0]].series.length > 1; });
     var start = cmp.map(function (x) { return ITEMS[x[0]].series[0][0]; }).sort().pop();
     var lines = cmp.map(function (x) { var s = ITEMS[x[0]].series.filter(function (p) { return p[0] >= start; }); return { name: ITEMS[x[0]].name, color: x[1], pts: s.map(function (p) { return [p[0], p[1] / s[0][1] * 100]; }) }; });
-    lineChart($("cplot"), lines, { h: 330, label: "加權指數、費城半導體、標普500 走勢比較", read: function (day, vals) {
+    // iPad 全螢幕時，比較圖吃掉第一個畫面剩下的高度；剩太少就維持原高度、往下捲
+    var ch = 330;
+    if (matchMedia("(min-width:700px) and (min-height:700px) and (pointer:coarse)").matches) {
+      var rest = innerHeight - ($("cplot").getBoundingClientRect().top + scrollY) - 90;
+      if (rest >= 180) ch = Math.min(rest, 420);
+    }
+    lineChart($("cplot"), lines, { h: ch, label: "加權指數、費城半導體、標普500 走勢比較", read: function (day, vals) {
       $("cread").textContent = (day ? md(day) : "最新") + "　" + md(start) + " = 100";
       $("cleg").innerHTML = lines.map(function (l, i) { var v = day ? vals[i] : l.pts[l.pts.length - 1][1]; return '<span class="num"><i style="background:' + l.color + '"></i>' + esc(l.name) + " " + (v == null ? "休市" : fmt(v, 1)) + "</span>"; }).join(""); } });
     lineChart($("oplot"), [{ name: "淨未平倉", color: "var(--brand)", pts: c.foreign_oi_series || [] }], { h: 190, label: "外資台指期淨未平倉走勢", read: function (day, vals) {
