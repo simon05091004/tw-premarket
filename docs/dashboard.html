@@ -1,0 +1,402 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>財經儀表板</title>
+<meta name="description" content="台股、台指期、費城半導體、自選股與國際市場一頁總覽。">
+<link rel="manifest" href="dashboard-manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="財經儀表板">
+<meta name="theme-color" content="#F3F6F5" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#111716" media="(prefers-color-scheme: dark)">
+<style>
+  :root {
+    color-scheme:light dark;
+    --bg:#F3F6F5; --card:#FFFFFF; --ink:#17211F; --muted:#5C6A67; --rule:#DCE4E2;
+    --brand:#23756B; --brand-ink:#FFFFFF; --wash:#E4F0EE;
+    --up:#C8322B; --down:#0E7A52;            /* 台股慣例：紅漲綠跌 */
+    --s1:#257de0; --s2:#f47230; --s3:#00b894; /* 走勢比較的三條線 */
+    --ok:#2E9E6B; --mid:#D99A00; --bad:#C8322B;
+    --strong:#A34A12; --strong-wash:#FBEDE3;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg:#111716; --card:#1A2221; --ink:#E9EFED; --muted:#98A7A3; --rule:#2C3836;
+      --brand:#5CBBAE; --brand-ink:#0E1817; --wash:#1E3431;
+      --up:#FF7A70; --down:#4CC792;
+      --s1:#338ced; --s2:#e76624; --s3:#00a888;
+      --ok:#4CC792; --mid:#E5B035; --bad:#FF7A70;
+      --strong:#F0A36B; --strong-wash:#3A281C;
+    }
+  }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html { -webkit-text-size-adjust:100%; }
+  body { margin:0; background:var(--bg); color:var(--ink); line-height:1.5;
+         font-family:-apple-system,"PingFang TC","Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif; }
+  button { font:inherit; color:inherit; background:none; border:0; padding:0; text-align:inherit; cursor:pointer; }
+  button:focus-visible, a:focus-visible { outline:2px solid var(--brand); outline-offset:2px; }
+  .wrap { max-width:1280px; margin:0 auto;
+          padding:max(18px,env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) 40px max(20px,env(safe-area-inset-left)); }
+  .num { font-variant-numeric:tabular-nums; }
+  .up { color:var(--up); } .down { color:var(--down); } .flat, .muted { color:var(--muted); }
+
+  header { display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; }
+  h1 { margin:0; font-size:30px; font-weight:600; color:var(--brand); letter-spacing:.04em; }
+  .meta { display:flex; align-items:center; gap:12px; font-size:13px; color:var(--muted); }
+  .btn { min-height:44px; padding:0 16px; border:1px solid var(--rule); border-radius:8px; background:var(--card); color:var(--brand); font-size:14px; }
+  .banner { margin-top:12px; padding:16px 20px; background:#23756B; color:#FFF; border-radius:8px; }
+  .banner p { margin:0; font-size:17px; line-height:1.65; text-wrap:pretty; }
+  .banner small { display:flex; justify-content:space-between; gap:12px; margin-top:6px; font-size:13px; color:#DDEFEC; }
+  .banner a { color:#FFF; }
+  .notice { margin-top:10px; padding:10px 14px; border-radius:8px; background:var(--strong-wash); color:var(--strong); font-size:14px; }
+
+  h2 { display:flex; align-items:baseline; justify-content:space-between; gap:12px; flex-wrap:wrap;
+       margin:26px 0 12px; padding-bottom:6px; border-bottom:2px solid var(--brand); font-size:18px; font-weight:600; }
+  h2 small { font-size:12.5px; font-weight:400; color:var(--muted); }
+  h3 { margin:0 0 2px; font-size:15px; font-weight:600; }
+  .sub { margin:0 0 8px; font-size:12.5px; color:var(--muted); }
+  .card { background:var(--card); border:1px solid var(--rule); border-radius:8px; padding:14px 16px; min-width:0; }
+  .grid { display:grid; gap:12px; }
+  .g6 { grid-template-columns:repeat(6,minmax(0,1fr)); }
+  .g3 { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .g2 { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  svg { display:block; width:100%; height:auto; }
+  svg text { fill:var(--muted); font-size:11px; font-family:inherit; font-variant-numeric:tabular-nums; }
+
+  .tile { display:flex; flex-direction:column; width:100%; }
+  .tile .l { font-size:13.5px; color:var(--muted); }
+  .tile .v { font-size:25px; font-weight:600; line-height:1.25; }
+  .tile .c { font-size:13.5px; white-space:nowrap; }
+  .tile .d { margin-top:6px; font-size:12px; color:var(--muted); }
+  .tile svg { margin-top:6px; height:34px; flex:none; }
+  .tile.main { padding:13px 14px; }
+
+  .light h3 { display:flex; align-items:center; gap:8px; }
+  .light h3 span { margin-left:auto; font-size:12.5px; font-weight:400; color:var(--muted); }
+  .light p { margin:6px 0 0; font-size:14.5px; text-wrap:pretty; }
+  .light .rule { font-size:12px; color:var(--muted); }
+  .dot { width:12px; height:12px; border-radius:50%; flex:none; background:var(--rule); }
+  .dot.green { background:var(--ok); } .dot.yellow { background:var(--mid); } .dot.red { background:var(--bad); }
+
+  .split { grid-template-columns:minmax(0,1.15fr) minmax(0,1fr); }
+  .row { display:grid; grid-template-columns:minmax(0,1.3fr) 1fr 90px minmax(0,1.15fr); gap:10px; align-items:center;
+         width:100%; min-height:45px; border-top:1px solid var(--rule); font-size:15px; }
+  .row:first-of-type { border-top:0; }
+  .row b { font-weight:600; } .row i { font-style:normal; font-size:12px; color:var(--muted); margin-left:6px; }
+  .row .r { text-align:right; white-space:nowrap; }
+  .row svg { height:26px; }
+  .stocks { padding:4px 16px; }
+
+  .legend { display:flex; flex-wrap:wrap; gap:4px 16px; font-size:13px; margin:4px 0; }
+  .legend i { display:inline-block; width:16px; height:3px; border-radius:2px; vertical-align:middle; margin-right:6px; }
+
+  table { width:100%; border-collapse:collapse; font-size:14.5px; }
+  th { text-align:left; font-size:12.5px; font-weight:500; color:var(--muted); padding:8px 6px; background:var(--wash); }
+  td { padding:0 6px; height:44px; border-top:1px solid var(--rule); }
+  tr.tap { cursor:pointer; }
+  td:last-child, th:last-child { text-align:right; }
+  .matrix { padding:0; overflow:hidden; }
+  .matrix th:first-child, .matrix td:first-child { padding-left:16px; }
+  .matrix th:last-child, .matrix td:last-child { padding-right:16px; }
+  .tag { display:inline-block; min-width:52px; padding:2px 9px; border-radius:4px; text-align:center; font-size:13px; border:1px solid transparent; }
+  .tag.t1 { background:var(--brand); color:var(--brand-ink); }
+  .tag.t0 { border-color:var(--muted); color:var(--muted); }
+  .tag.t-1 { background:var(--strong-wash); border-color:var(--strong); color:var(--strong); }
+
+  .stats { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px 16px; }
+  .stats div span { display:block; font-size:12.5px; color:var(--muted); }
+  .stats div b { font-size:19px; font-weight:600; }
+  .stats div em { font-style:normal; font-size:12.5px; white-space:nowrap; }
+  .foot { margin:8px 0 0; font-size:12.5px; color:var(--muted); }
+  .big { font-size:26px; font-weight:600; }
+  .range { position:relative; height:6px; border-radius:3px; background:var(--rule); margin:16px 0 6px; }
+  .range i { position:absolute; top:-4px; width:14px; height:14px; margin-left:-7px; border-radius:50%; background:var(--brand); border:2px solid var(--card); }
+  .ends { display:flex; justify-content:space-between; font-size:12.5px; color:var(--muted); }
+  footer { margin-top:26px; font-size:12.5px; color:var(--muted); }
+
+  dialog { width:min(720px,calc(100vw - 32px)); max-height:88vh; padding:20px; border:1px solid var(--rule); border-radius:12px; background:var(--card); color:var(--ink); }
+  dialog::backdrop { background:rgba(8,16,15,.55); }
+  .dhead { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; }
+  .dhead h3 { font-size:18px; }
+  #dplot { touch-action:pan-y; }
+  details summary::before { content:"▾"; margin-right:6px; }
+  details summary { min-height:44px; display:flex; align-items:center; cursor:pointer; color:var(--brand); font-size:14px; }
+
+  @media (max-width:1023px) { .g6 { grid-template-columns:repeat(3,minmax(0,1fr)); } .split { grid-template-columns:1fr; }
+    .temp { grid-template-columns:repeat(2,minmax(0,1fr)); } .temp > :last-child { grid-column:1 / -1; } }
+  @media (max-width:699px) {
+    .g3, .g2, .temp { grid-template-columns:1fr; } .g6 { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .wrap { padding-left:16px; padding-right:16px; } .row { grid-template-columns:minmax(0,1fr) auto 128px; gap:8px; } .row svg { display:none; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>財經儀表板</h1>
+    <div class="meta"><span id="stamp">載入中…</span><button class="btn" id="reload" type="button">重新整理</button></div>
+  </header>
+  <div id="notice" class="notice" role="status" hidden></div>
+  <main id="app"></main>
+  <footer id="foot" hidden>
+    資料來源：證交所、期交所、櫃買中心、Yahoo Finance、CNN。自動彙整、未經人工覆核，報價有延遲。
+    燈號與觀點由均線與籌碼規則算出，僅供參考，非投資建議。
+    <br><a href="index.html" style="color:inherit">盤前分析</a>　<a href="latest-postmarket.html" style="color:inherit">盤後籌碼</a>　<a href="fx.html" style="color:inherit">外匯追蹤</a>
+  </footer>
+</div>
+
+<dialog id="dlg" aria-labelledby="dname">
+  <div class="dhead">
+    <div><h3 id="dname"></h3><div class="big num" id="dval"></div><div class="num" id="dchg"></div></div>
+    <button class="btn" id="dclose" type="button">關閉</button>
+  </div>
+  <p class="sub num" id="dread" style="margin:10px 0 4px;min-height:1.5em"></p>
+  <div id="dplot"></div>
+  <details><summary>近 10 個交易日收盤</summary><table id="dtable"></table></details>
+</dialog>
+
+<script>
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+  var DATA = null, ITEMS = {};
+
+  // ---------- 格式 ----------
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return "&#" + c.charCodeAt(0) + ";"; }); }
+  function fmt(v, d) { return v == null ? "—" : v.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }); }
+  function sgn(v, d) { return v == null ? "—" : (v > 0 ? "+" : v < 0 ? "−" : "") + fmt(Math.abs(v), d); }
+  function cls(v) { return v > 0 ? "up" : v < 0 ? "down" : "flat"; }
+  function arrow(v) { return v > 0 ? "▲" : v < 0 ? "▼" : "＝"; }
+  function md(iso) { return iso ? iso.slice(5).replace("-", "/") : ""; }
+  // 日期還是當天、又沒有時間的，是 Yahoo 的盤中延遲報價，不能寫成收盤
+  function when(q) { return md(q.date) + (q.time ? " " + q.time : DATA && q.date >= DATA.generated_at.slice(0, 10) ? " 延遲報價" : " 收盤"); }
+  // 殖利率的漲跌看百分點，不看「百分比的百分比」
+  function chgText(q) {
+    var d = q.digits == null ? 2 : q.digits;
+    return arrow(q.change) + " " + fmt(Math.abs(q.change), d) + (q.unit === "pp" ? " 個百分點" : "（" + sgn(q.change_pct, 2) + "%）");
+  }
+
+  // ---------- 圖 ----------
+  function extent(vals) {
+    var lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals), p = (hi - lo || Math.abs(hi) || 1) * 0.06;
+    return [lo - p, hi + p];
+  }
+  function spark(series) {
+    if (!series || series.length < 2) return "";
+    var v = series.map(function (p) { return p[1]; }), e = extent(v), n = v.length;
+    var pts = v.map(function (y, i) { return (i / (n - 1) * 100).toFixed(1) + "," + (30 - (y - e[0]) / (e[1] - e[0]) * 30).toFixed(1); });
+    return '<svg viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true"><polyline points="' + pts.join(" ") +
+      '" fill="none" stroke="var(--brand)" stroke-width="1.6" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>';
+  }
+  function niceTicks(lo, hi, n) {
+    var raw = (hi - lo) / n, mag = Math.pow(10, Math.floor(Math.log10(raw))), step = [1, 2, 2.5, 5, 10].filter(function (m) { return m * mag >= raw; })[0] * mag;
+    var out = []; for (var t = Math.ceil(lo / step) * step; t <= hi; t += step) out.push(t);
+    return { t: out, d: Math.max(0, Math.min(3, -Math.floor(Math.log10(step) + 1e-9) + (step / mag === 2.5 ? 1 : 0))) };
+  }
+  // 多條線共用日期軸；lines=[{name,color,pts:[[date,v]]}]。各市場休市日不同，缺的那天沿用前值只為了連線
+  function lineChart(host, lines, o) {
+    var W = Math.max(260, host.clientWidth), H = o.h || 250, L = 58, R = o.right || 14, T = 12, B = 26;
+    var set = {}; lines.forEach(function (l) { l.pts.forEach(function (p) { set[p[0]] = 1; }); });
+    var days = Object.keys(set).sort(), n = days.length;
+    if (n < 2) { host.innerHTML = '<p class="sub">走勢資料不足</p>'; return; }
+    var all = []; lines.forEach(function (l) { l.pts.forEach(function (p) { all.push(p[1]); }); });
+    var e = extent(all), tk = niceTicks(e[0], e[1], 5);
+    var X = function (i) { return L + i / (n - 1) * (W - L - R); }, Y = function (v) { return T + (1 - (v - e[0]) / (e[1] - e[0])) * (H - T - B); };
+    var s = '<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="' + esc(o.label) + '">';
+    tk.t.forEach(function (t) { s += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(t) + '" y2="' + Y(t) + '" stroke="var(--rule)"/><text x="' + (L - 7) + '" y="' + (Y(t) + 4) + '" text-anchor="end">' + fmt(t, tk.d) + "</text>"; });
+    [0, Math.round((n - 1) / 3), Math.round((n - 1) * 2 / 3), n - 1].forEach(function (i, k) { s += '<text x="' + X(i) + '" y="' + (H - 7) + '" text-anchor="' + (k === 0 ? "start" : k === 3 ? "end" : "middle") + '">' + md(days[i]) + "</text>"; });
+    var maps = lines.map(function (l) { var m = {}; l.pts.forEach(function (p) { m[p[0]] = p[1]; }); return m; });
+    lines.forEach(function (l, k) {
+      var pts = []; days.forEach(function (d, i) { if (maps[k][d] != null) pts.push(X(i).toFixed(1) + "," + Y(maps[k][d]).toFixed(1)); });
+      s += '<polyline points="' + pts.join(" ") + '" fill="none" stroke="' + l.color + '" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>';
+      var q = pts[pts.length - 1].split(",");
+      s += '<circle cx="' + q[0] + '" cy="' + q[1] + '" r="4" fill="' + l.color + '" stroke="var(--card)" stroke-width="2"/>';
+    });
+    s += '<line class="x" y1="' + T + '" y2="' + (H - B) + '" stroke="var(--muted)" visibility="hidden"/></svg>';
+    host.innerHTML = s;
+    var svg = host.firstChild, x = svg.querySelector(".x");
+    function at(ev) {
+      var r = svg.getBoundingClientRect(), i = Math.round(((ev.clientX - r.left) / r.width * W - L) / (W - L - R) * (n - 1));
+      i = Math.max(0, Math.min(n - 1, i));
+      x.setAttribute("x1", X(i)); x.setAttribute("x2", X(i)); x.setAttribute("visibility", "visible");
+      o.read(days[i], maps.map(function (m) { return m[days[i]]; }));
+    }
+    svg.addEventListener("pointermove", at); svg.addEventListener("pointerdown", at);
+    svg.addEventListener("pointerleave", function () { x.setAttribute("visibility", "hidden"); o.read(null); });
+    o.read(null);
+  }
+  function quadrant(list, W) {
+    var H = 270, L = 2, T = 20, S = W - 4, V = H - 40, mx = 2, my = 2;
+    var p = list.map(function (q) { return { q: q, x: q.t.bias60, y: q.t.chg20 }; });
+    p.forEach(function (a) { mx = Math.max(mx, Math.abs(a.x)); my = Math.max(my, Math.abs(a.y)); });
+    mx *= 1.25; my *= 1.25;
+    var cx = L + S / 2, cy = T + V / 2;
+    p.forEach(function (a) { a.px = a.lx = cx + a.x / mx * S / 2; a.py = a.ly = cy - a.y / my * V / 2; });
+    // 圓圈重疊時推開；實際位置另外畫小點並用細線連回去，不偷改數值
+    for (var k = 0; k < 120; k++) p.forEach(function (a, i) { p.forEach(function (b, j) {
+      if (j <= i) return; var dx = b.lx - a.lx, dy = b.ly - a.ly, d = Math.hypot(dx, dy) || 0.1, need = 29 - d;
+      if (need > 0) { if (d < 0.2) { dx = 1; dy = 0; d = 1; } a.lx -= dx / d * need / 2; a.ly -= dy / d * need / 2; b.lx += dx / d * need / 2; b.ly += dy / d * need / 2; }
+    }); });
+    p.forEach(function (a) { a.lx = Math.max(L + 14, Math.min(L + S - 14, a.lx)); a.ly = Math.max(T + 14, Math.min(T + V - 14, a.ly)); });
+    var s = '<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="各國股市動能象限"><rect x="' + L + '" y="' + T + '" width="' + S + '" height="' + V + '" fill="none" stroke="var(--rule)"/>' +
+      '<path d="M' + cx + " " + T + "v" + V + "M" + L + " " + cy + "h" + S + '" stroke="var(--muted)" stroke-opacity=".55"/>';
+    [["回升", L, T - 7, "start"], ["強勢", L + S, T - 7, "end"], ["弱勢", L, T + V + 16, "start"], ["轉弱", L + S, T + V + 16, "end"]].forEach(function (c) {
+      s += '<text x="' + c[1] + '" y="' + c[2] + '" text-anchor="' + c[3] + '" style="font-size:12.5px">' + c[0] + "</text>"; });
+    p.forEach(function (a) { s += '<path d="M' + a.px + " " + a.py + "L" + a.lx + " " + a.ly + '" stroke="var(--brand)"/><circle cx="' + a.px + '" cy="' + a.py + '" r="3" fill="var(--brand)"/>'; });
+    p.forEach(function (a) {
+      s += '<g data-open="' + a.q.key + '" style="cursor:pointer"><circle cx="' + a.lx + '" cy="' + a.ly + '" r="13" fill="var(--brand)" stroke="var(--card)" stroke-width="2"/><text x="' + a.lx + '" y="' + (a.ly + 4.5) + '" text-anchor="middle" style="fill:var(--brand-ink);font-size:13px;font-weight:600">' + esc(a.q.short) + "</text></g>"; });
+    return s + "</svg>";
+  }
+  function gauge(score) {
+    // CNN 的五段：0–25–45–55–75–100
+    var cuts = [[0, 25, "--bad"], [25, 45, "--mid"], [45, 55, "--rule"], [55, 75, "--s3"], [75, 100, "--brand"]], R = 92, cx = 130, cy = 118;
+    function pt(v, r) { var a = Math.PI * (1 - v / 100); return (cx + r * Math.cos(a)).toFixed(1) + " " + (cy - r * Math.sin(a)).toFixed(1); }
+    var s = '<svg viewBox="0 0 260 150" role="img" aria-label="恐懼與貪婪指數 ' + score + '">';
+    cuts.forEach(function (c) { s += '<path d="M' + pt(c[0] + 0.7, R) + "A" + R + " " + R + " 0 0 1 " + pt(c[1] - 0.7, R) + '" fill="none" stroke="var(' + c[2] + ')" stroke-width="17"/>'; });
+    s += '<path d="M' + cx + " " + cy + "L" + pt(score, 76) + '" stroke="var(--ink)" stroke-width="3" stroke-linecap="round"/><circle cx="' + cx + '" cy="' + cy + '" r="6" fill="var(--ink)"/>';
+    return s + '<text x="38" y="143" text-anchor="middle">極度恐懼</text><text x="222" y="143" text-anchor="middle">極度貪婪</text></svg>';
+  }
+  function fngWord(v) { return v < 25 ? "極度恐懼" : v < 45 ? "恐懼" : v <= 55 ? "中性" : v <= 75 ? "貪婪" : "極度貪婪"; }
+  function bars(rows, W) {
+    var H = 30, L = 104, R = 52, m = Math.max.apply(null, rows.map(function (r) { return Math.abs(r[1]); })) || 1;
+    var neg = rows.some(function (r) { return r[1] < 0; }), pos = rows.some(function (r) { return r[1] > 0; });
+    var room = W - L - R - (neg ? 46 : 0), zero = L + (neg ? 46 : 0) + (neg && pos ? room / 2 : neg ? room : 0), u = (neg && pos ? room / 2 : room) / m;
+    var s = '<svg viewBox="0 0 ' + W + " " + rows.length * H + '" role="img" aria-label="類股漲跌幅">';
+    rows.forEach(function (r, i) {
+      var y = i * H + 7, w = Math.max(1.5, Math.abs(r[1]) * u), c = Math.min(4, w), g = r[1] < 0;
+      s += '<text x="0" y="' + (y + 12.5) + '" style="font-size:13px;fill:var(--ink)">' + esc(r[0]) + "</text>";
+      s += '<path d="' + (g ? "M" + zero + " " + y + "h" + -(w - c) + "q" + -c + " 0 " + -c + " " + c + "v" + (16 - 2 * c) + "q0 " + c + " " + c + " " + c + "h" + (w - c) + "z"
+                            : "M" + zero + " " + y + "h" + (w - c) + "q" + c + " 0 " + c + " " + c + "v" + (16 - 2 * c) + "q0 " + c + " " + -c + " " + c + "h" + -(w - c) + "z") + '" fill="var(--' + (g ? "down" : "up") + ')"/>';
+      s += '<text x="' + (zero + (g ? -w - 6 : w + 6)) + '" y="' + (y + 12.5) + '" text-anchor="' + (g ? "end" : "start") + '" style="font-size:12.5px;fill:var(--ink)">' + sgn(r[1], 2) + "%</text>";
+    });
+    return s + '<line x1="' + zero + '" x2="' + zero + '" y1="0" y2="' + rows.length * H + '" stroke="var(--muted)"/></svg>';
+  }
+
+  // ---------- 區塊 ----------
+  function tile(key) {
+    var q = ITEMS[key]; if (!q) return "";
+    return '<button type="button" class="card tile main" data-open="' + key + '"><div class="l">' + esc(q.name) + '</div><div class="v num">' + fmt(q.close, q.close >= 10000 ? 0 : q.digits) +
+      '</div><div class="c num ' + cls(q.change) + '">' + arrow(q.change) + " " + fmt(Math.abs(q.change), q.close >= 10000 ? 0 : q.digits) + "　" + sgn(q.change_pct, 2) + "%</div>" + spark(q.series) +
+      '<div class="d num">' + esc(q.note || when(q)) + "</div></button>";
+  }
+  function section(title, note, body) { return "<section><h2>" + title + "<small>" + note + "</small></h2>" + body + "</section>"; }
+  function stat(label, value, extra, c) { return "<div><span>" + label + '</span><b class="num ' + (c || "") + '">' + value + "</b>" + (extra ? ' <em class="num">' + extra + "</em>" : "") + "</div>"; }
+
+  function render(d) {
+    DATA = d; ITEMS = {};
+    Object.keys(d.quotes).forEach(function (k) { ITEMS[k] = d.quotes[k]; });
+    if (ITEMS.us10y) ITEMS.us10y.unit = "pp";
+    d.stocks.forEach(function (s) { ITEMS["s" + s.code] = s; });
+    var tx = d.tx, last = tx && (tx.day || tx.night);
+    if (last) {
+      // 同一個交易日的夜盤在日盤之前結束，所以有日盤就以日盤為準
+      ITEMS.tx = { name: "台指期近月", digits: 0, close: last.close, change: last.change, change_pct: last.change_pct, date: tx.date, time: null, series: tx.series,
+        note: md(tx.date) + (tx.day ? " 日盤收盤" : " 夜盤收盤") };
+    }
+    var h = "", lightWord = { green: "綠燈", yellow: "黃燈", red: "紅燈" };
+
+    if (d.summary) h += '<div class="banner"><p>' + esc(d.summary.text) + "</p><small><span>" + esc(d.summary.title) + " " + md(d.summary.date) + '</span><a href="' + esc(d.summary.url) + '">看完整報告</a></small></div>';
+
+    h += section("主要行情", "點任一格看 60 日走勢　紅漲綠跌", '<div class="grid g6">' + ["twii", "tx", "tpex", "sox", "tsm", "usdtwd"].map(tile).join("") + "</div>");
+
+    h += section("三盞燈號", "依固定規則自動判定", '<div class="grid g3">' + d.lights.map(function (l) {
+      return '<div class="card light"><h3><i class="dot ' + (l.status || "") + '"></i>' + esc(l.title) + "<span>" + (lightWord[l.status] || "資料不足") + "</span></h3><p>" + esc(l.text) + '</p><p class="rule">' + esc(l.rule) + "</p></div>"; }).join("") + "</div>");
+
+    var sd = d.stocks[0];
+    h += section("台股自選", sd ? when(sd) : "", '<div class="grid split"><div class="card stocks">' + d.stocks.map(function (s) {
+      var k = s.close >= 1000 ? 0 : s.close >= 100 ? 1 : 2;
+      return '<button type="button" class="row" data-open="s' + esc(s.code) + '"><span><b>' + esc(s.name) + "</b><i>" + esc(s.code) + '</i></span><span class="r num"><b>' + fmt(s.close, k) + "</b></span>" + (spark(s.series) || "<span></span>") +
+        '<span class="r num ' + cls(s.change) + '">' + arrow(s.change) + " " + fmt(Math.abs(s.change), k) + "　" + sgn(s.change_pct, 2) + "%</span></button>"; }).join("") +
+      '</div><div class="card"><h3>台股與美股走勢比較</h3><p class="sub num" id="cread"></p><div class="legend" id="cleg"></div><div id="cplot"></div></div></div>');
+
+    var TR = { "1": "偏多", "0": "整理", "-1": "偏弱" };
+    h += section("全球觀點矩陣", "站上 20 與 60 日均線為偏多，都跌破為偏弱　變化對一週前", '<div class="grid g2">' + Object.keys(d.matrix).map(function (g) {
+      return '<div class="card matrix"><table><thead><tr><th>' + esc(g) + "</th><th>觀點</th><th>變化</th><th>近 20 日</th></tr></thead><tbody>" + d.matrix[g].map(function (r) {
+        var t = d.tech[r.key] || {}, has = t.trend != null;
+        return '<tr class="tap" data-open="' + r.key + '"><td>' + esc(r.label) + "</td><td>" + (has ? '<span class="tag t' + t.trend + '">' + TR[t.trend] + "</span>" : "—") + "</td><td>" +
+          (t.shift == null ? "—" : t.shift > 0 ? "▲ 轉強" : t.shift < 0 ? "▼ 轉弱" : '<span class="muted">＝ 維持</span>') + '</td><td class="num ' + cls(t.chg20) + '">' + sgn(t.chg20, 1) + "%</td></tr>"; }).join("") + "</tbody></table></div>"; }).join("") + "</div>");
+
+    var qs = d.quadrant.filter(function (q) { return d.tech[q.key] && d.tech[q.key].bias60 != null && d.tech[q.key].chg20 != null; }).map(function (q) { q.t = d.tech[q.key]; return q; });
+    var f = d.fng, c = d.chips;
+    h += section("市場溫度", "動能、情緒與類股", '<div class="grid g3 temp"><div class="card"><h3>各國股市動能</h3><p class="sub">橫軸：對 60 日均線乖離　縱軸：近 20 日漲跌</p><div id="qplot"></div></div>' +
+      '<div class="card"><h3>美股恐懼與貪婪</h3><p class="sub">CNN 指數，0 到 100' + (f ? "　" + md(f.date) : "") + "</p>" + (f ? gauge(f.score) + '<div style="text-align:center"><span class="big num">' + f.score + "</span> " + fngWord(f.score) + '</div><p class="foot num" style="text-align:center">一週前 ' + f.week + "　一個月前 " + f.month + "</p>" : '<p class="sub">目前沒有資料</p>') + "</div>" +
+      '<div class="card"><h3>台股類股漲跌</h3><p class="sub">' + md(c.date) + " 收盤</p>" + '<div id="bplot"></div></div></div>');
+
+    h += section("台股籌碼", md(c.date) + " 盤後", '<div class="grid g2"><div class="card stats">' +
+      stat("外資現貨買賣超", sgn(c.foreign_cash_yi, 1) + " 億", "", cls(c.foreign_cash_yi)) + stat("投信現貨買賣超", sgn(c.trust_cash_yi, 1) + " 億", "", cls(c.trust_cash_yi)) +
+      stat("成交金額", fmt(c.turnover_yi, 0) + " 億") + stat("融資餘額", fmt(c.margin_yi, 0) + " 億", sgn(c.margin_chg_yi, 1) + " 億") +
+      stat("上漲／下跌家數", fmt(c.up, 0) + "／" + fmt(c.down, 0)) + stat("外資台指期淨部位", sgn(c.foreign_oi, 0) + " 口", sgn(c.foreign_oi_chg, 0) + " 口") +
+      (tx ? stat("台指期日盤", tx.day ? fmt(tx.day.close, 0) : "—", tx.day ? sgn(tx.day.change, 0) : "") + stat("同日夜盤（前晚至清晨）", tx.night ? fmt(tx.night.close, 0) : "—", tx.night ? sgn(tx.night.change, 0) : "") : "") +
+      '</div><div class="card"><h3>外資台指期淨未平倉</h3><p class="sub num" id="oread"></p><div id="oplot"></div></div></div>');
+
+    h += section("關注指標", "現值在近 60 個交易日區間的位置", '<div class="grid g3">' + [["us10y", "%", "升高代表資金成本上升，成長股評價承壓"], ["wti", " 美元", "反映通膨與地緣政治壓力"], ["vix", "", "20 以上波動偏高，25 以上屬恐慌"]].map(function (w) {
+      var q = ITEMS[w[0]]; if (!q) return "";
+      var v = q.series.map(function (p) { return p[1]; }), lo = Math.min.apply(null, v), hi = Math.max.apply(null, v);
+      return '<button type="button" class="card tile" data-open="' + w[0] + '"><div class="l">' + esc(q.name) + '</div><div><span class="big num">' + fmt(q.close, q.digits) + w[1] + '</span> <span class="num ' + cls(q.change) + '" style="font-size:14px">' + chgText(q) +
+        '</span></div><div class="range"><i style="left:' + ((q.close - lo) / (hi - lo || 1) * 100).toFixed(1) + '%"></i></div><div class="ends num"><span>低 ' + fmt(lo, q.digits) + "</span><span>高 " + fmt(hi, q.digits) + '</span></div><p class="foot">' + w[2] + "</p></button>"; }).join("") + "</div>");
+
+    $("app").innerHTML = h; $("foot").hidden = false;
+    // 圖依容器實際寬度畫，直向橫向的字才會一樣大
+    $("qplot").innerHTML = quadrant(qs, $("qplot").clientWidth);
+    $("bplot").innerHTML = c.sectors && c.sectors.length ? bars(c.sectors, $("bplot").clientWidth) : '<p class="sub">目前沒有資料</p>';
+
+    // 比較圖：第一天都設成 100，才能放在同一個座標軸
+    var cmp = [["twii", "var(--s1)"], ["sox", "var(--s2)"], ["spx", "var(--s3)"]].filter(function (x) { return ITEMS[x[0]] && ITEMS[x[0]].series.length > 1; });
+    var start = cmp.map(function (x) { return ITEMS[x[0]].series[0][0]; }).sort().pop();
+    var lines = cmp.map(function (x) { var s = ITEMS[x[0]].series.filter(function (p) { return p[0] >= start; }); return { name: ITEMS[x[0]].name, color: x[1], pts: s.map(function (p) { return [p[0], p[1] / s[0][1] * 100]; }) }; });
+    lineChart($("cplot"), lines, { h: 330, label: "加權指數、費城半導體、標普500 走勢比較", read: function (day, vals) {
+      $("cread").textContent = (day ? md(day) : "最新") + "　" + md(start) + " = 100";
+      $("cleg").innerHTML = lines.map(function (l, i) { var v = day ? vals[i] : l.pts[l.pts.length - 1][1]; return '<span class="num"><i style="background:' + l.color + '"></i>' + esc(l.name) + " " + (v == null ? "休市" : fmt(v, 1)) + "</span>"; }).join(""); } });
+    lineChart($("oplot"), [{ name: "淨未平倉", color: "var(--brand)", pts: c.foreign_oi_series || [] }], { h: 190, label: "外資台指期淨未平倉走勢", read: function (day, vals) {
+      $("oread").textContent = day ? md(day) + "　" + sgn(vals[0], 0) + " 口" : "單位：口，負值為淨空單"; } });
+    stamp();
+  }
+
+  function open(key) {
+    var q = ITEMS[key]; if (!q) return;
+    $("dname").textContent = q.name + (q.code ? " " + q.code : "");
+    $("dval").textContent = fmt(q.close, q.digits); $("dchg").textContent = chgText(q) + "　" + (q.note || when(q)); $("dchg").className = "num " + cls(q.change);
+    $("dlg").showModal();
+    lineChart($("dplot"), [{ name: q.name, color: "var(--brand)", pts: q.series || [] }], { h: 300, label: q.name + " 近 60 日走勢", read: function (day, v) {
+      $("dread").textContent = day ? md(day) + "　" + fmt(v[0], q.digits) : "在圖上滑動可看每日收盤"; } });
+    $("dtable").innerHTML = "<tr><th>日期</th><th>收盤</th></tr>" + (q.series || []).slice(-10).reverse().map(function (p) { return '<tr><td class="num">' + md(p[0]) + '</td><td class="num">' + fmt(p[1], q.digits) + "</td></tr>"; }).join("");
+  }
+  document.addEventListener("click", function (e) { var t = e.target.closest && e.target.closest("[data-open]"); if (t) open(t.getAttribute("data-open")); });
+  $("dclose").onclick = function () { $("dlg").close(); };
+  $("dlg").addEventListener("click", function (e) { if (e.target === this) this.close(); });
+
+  // 轉向或分割畫面時寬度會變，重畫；只有高度變（例如鍵盤）就不動
+  var width = innerWidth, timer;
+  addEventListener("resize", function () { if (innerWidth === width) return; width = innerWidth; clearTimeout(timer); timer = setTimeout(function () { if (DATA) render(DATA); }, 150); });
+
+  // ---------- 更新 ----------
+  function stamp() {
+    var t = new Date(DATA.generated_at), hrs = (Date.now() - t) / 36e5;
+    $("stamp").textContent = "更新於 " + t.toLocaleString("zh-TW", { timeZone: "Asia/Taipei", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
+    var m = [];
+    // 週末到週一早上本來就沒有新資料（週六 06:37 到週一 06:40 約 48 小時），超過才提醒
+    if (hrs > 60) m.push("資料已 " + Math.floor(hrs / 24) + " 天沒有更新，可能是連假，也可能是自動更新出了問題。");
+    if (DATA.stale && DATA.stale.length) m.push("這次沒抓到、沿用舊值：" + DATA.stale.join("、") + "。");
+    $("notice").textContent = m.join(""); $("notice").hidden = !m.length;
+  }
+  var busy = false;
+  function load() {
+    if (busy) return; busy = true; $("reload").textContent = "更新中…";
+    fetch("data/dashboard.json?t=" + Date.now(), { cache: "no-store" })
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function (d) { if (!DATA || d.generated_at !== DATA.generated_at) render(d); else stamp(); })
+      .catch(function (e) { $("notice").hidden = false; $("notice").textContent = DATA ? "連不上網路，畫面上是上次載入的資料。" : "資料載入失敗，請確認網路後按「重新整理」。"; if (!DATA) $("stamp").textContent = ""; console.error(e); })
+      .then(function () { busy = false; $("reload").textContent = "重新整理"; });
+  }
+  $("reload").onclick = load;
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) load(); });
+  setInterval(function () { if (!document.hidden) load(); }, 5 * 60 * 1000);
+  load();
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(function () {});
+})();
+</script>
+</body>
+</html>

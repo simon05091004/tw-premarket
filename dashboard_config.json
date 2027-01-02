@@ -1,0 +1,14 @@
+{
+  "watchlist": [
+    { "code": "2330", "name": "台積電", "market": "tse" },
+    { "code": "2317", "name": "鴻海", "market": "tse" },
+    { "code": "2454", "name": "聯發科", "market": "tse" },
+    { "code": "2308", "name": "台達電", "market": "tse" },
+    { "code": "2382", "name": "廣達", "market": "tse" },
+    { "code": "3711", "name": "日月光投控", "market": "tse" },
+    { "code": "2303", "name": "聯電", "market": "tse" },
+    { "code": "2881", "name": "富邦金", "market": "tse" },
+    { "code": "2603", "name": "長榮", "market": "tse" },
+    { "code": "0050", "name": "元大台灣50", "market": "tse" }
+  ]
+}
