@@ -210,10 +210,11 @@ docs/
    還不在裡面。這時報告會退回前一段夜盤，並在 `missing` 標「最新夜盤台指期（…已過期）」，
    `derived` 不算任何夜盤數字。API 若有當天的夜盤，會自動採用。
 
-**從 GitHub Actions 能不能穩定抓到，還沒有證實。** 2027-01-02 12:17 儀表板的 workflow
-抓 `DailyMarketReportFut` 失敗一次，幾分鐘後從 Mac 抓則正常，原因未查明。所以本機
-dry-run 通過不代表 Actions 上也通；抓取失敗時，實際錯誤（例如 HTTP 狀態碼）會以
-警告顯示在該次 run 的頁面最上方，不用登入就看得到。
+**GitHub Actions 目前抓不到。** 2027-01-02 15:42 在 Actions 上實測（run 53267650472），
+兩支端點各試三次，全部回 HTTP 403 加 Cloudflare 的封鎖頁；同一支程式從 Mac 抓則都是 200。
+所以本機 dry-run 通過不代表 Actions 上也通，期貨欄位在 Actions 產出的報告裡仍會缺。
+要解決得改由抓得到的機器取資料再交給 Actions，不要嘗試繞過封鎖。抓取失敗的實際原因
+會以警告顯示在該次 run 的頁面上，不用登入就看得到。
 
 欄位名改版時，改 `fetch.py` 的 `taifex_daily()` 與 `taifex_inst_net()` 兩支就好，
 其他函式都從它們拿資料。
